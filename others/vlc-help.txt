@@ -1,0 +1,7 @@
+﻿VLC version 3.0.17.4 Vetinari (3.0.17.4-0-gc650ce1a4e)
+Compiled by videolan on runner-sgapdqg-project-435-concurrent-1 (Mar 24 2022 08:30:42)
+Compiler: gcc version 6.4.0 (GCC)
+This program comes with NO WARRANTY, to the extent permitted by law.
+You may redistribute it under the terms of the GNU General Public License;
+see the file named COPYING for details.
+Written by the VideoLAN team; see the AUTHORS file.

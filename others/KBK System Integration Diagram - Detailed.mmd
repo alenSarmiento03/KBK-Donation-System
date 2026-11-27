@@ -1,0 +1,49 @@
+%%{init: {"theme":"base","themeVariables":{"lineColor":"#515B55","edgeLabelBackground":"#FFFFFF","clusterBkg":"#FFFFFF","clusterBorder":"#A7AFA9","fontFamily":"Arial"}}}%%
+flowchart TB
+    V["Public Visitors"] -->|View updates and totals| P
+    V -->|Send feedback| F
+    L["Lipa City LGU Representatives"] -->|Request assistance| F
+    A["KBK Admins"] -->|Sign in and manage records| M
+
+    subgraph WEB["KBK Web App · Hosted on Vercel"]
+        P["Public Pages"]
+        F["Public Forms"]
+        M["Admin Dashboard and Reports"]
+    end
+
+    subgraph BACK["Supabase"]
+        U["Admin Login"]
+        E["Form Handler"]
+        S["Private File Storage"]
+        subgraph DB["PostgreSQL · Shared Database with Access Rules"]
+            R["Shared Records"]
+            G["Donations"]
+            N["Donors"]
+            AL["Allocations"]
+            PR["Projects"]
+            DI["Distributions"]
+            B["Beneficiaries"]
+            X["Expenses"]
+            G -->|Linked to donor| N
+            G -->|Can support a project| PR
+            AL -->|Assigns funds to a project| PR
+            DI -->|Records who received help| B
+            DI -->|Can link to a project| PR
+            X -->|Records project costs| PR
+        end
+    end
+    C["Cloudflare Turnstile"]
+    M -->|Checks admin sign-in| U
+    M -->|Manages records and builds reports| R
+    M -->|Uploads and opens receipts| S
+    P -->|Reads approved summaries| R
+    F -->|Loads spam check| C
+    F -->|Sends form and spam-check code| E
+    E -->|Verifies spam-check code| C
+    E -->|Saves to the private inbox| R
+    X -.->|Can reference a receipt| S
+
+    classDef web fill:#E8F3EC,stroke:#286344,color:#153D29,stroke-width:2px;
+    classDef neutral fill:#F1F3F4,stroke:#64706A,color:#26332C;
+    class P,F,M web;
+    class V,L,A,U,E,S,R,G,N,AL,PR,DI,B,X,C neutral;

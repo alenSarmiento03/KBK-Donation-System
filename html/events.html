@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Community Events | KBK</title>
+    <link rel="stylesheet" href="../css/style.css" />
+  </head>
+  <body data-page="public" class="page-events public-editorial-page">
+    <nav class="navbar">
+      <div class="navbar-container">
+        <a href="index.html" class="navbar-brand"
+          ><div class="logo">
+            <img
+              width="512"
+              height="512"
+              decoding="async"
+              src="../photo.png/kbk-community-emblem-optimized.jpg"
+              alt="KBK logo"
+            />
+          </div>
+          <span class="brand-name">KBK Community Donation Tracking System</span></a
+        >
+        <ul class="navbar-menu"></ul>
+      </div>
+    </nav>
+    <header class="public-page-hero community-events-hero">
+      <div class="public-page-hero-copy">
+        <p class="eyebrow">BAYANIHAN IN ACTION</p>
+        <h1>Good things happen<br />when we come together.</h1>
+        <p>Discover published KBK activities and opportunities to support our community.</p>
+        <a class="btn" href="#community-event-list">Explore Community Events</a>
+        <small class="event-art-note">Background: AI-generated community illustration</small>
+      </div>
+    </header>
+    <main class="container">
+      <section class="section-block">
+        <h2 id="community-event-list">Community Events</h2>
+        <p>
+          Published activities from KBK. Dates and details appear here once an event is published.
+        </p>
+        <div id="publishedEvents" class="impact-grid" aria-live="polite">Loading events…</div>
+      </section>
+      <section class="event-invitation">
+        <p class="eyebrow">BE PART OF THE COMMUNITY</p>
+        <h2>Your time and kindness can make a difference.</h2>
+        <p>Contact KBK to ask about volunteering, donation coordination, or upcoming activities.</p>
+        <a class="btn btn-primary" href="contact.html">Connect with KBK</a>
+      </section>
+    </main>
+    <footer class="footer">KBK Community Donation Tracking System</footer>
+    <script src="../javascript/supabase-config.js"></script>
+    <script src="../javascript/script.js"></script>
+  </body>
+</html>

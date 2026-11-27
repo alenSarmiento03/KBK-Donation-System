@@ -1,2 +1,0 @@
-# KBK-Donation-System
-LGU

@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <marker id="arrow" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto">
+      <path d="M0,0 L11,5.5 L0,11 Z" fill="#8d1022"/>
+    </marker>
+    <style>
+      .title { font: 700 46px Arial, sans-serif; fill: #171717; }
+      .subtitle { font: 400 21px Arial, sans-serif; fill: #5a5a5a; }
+      .entity { fill: #8d1022; stroke: #6f0b1a; stroke-width: 3; }
+      .entityText { font: 700 23px Arial, sans-serif; fill: white; text-anchor: middle; }
+      .process { fill: #fffafa; stroke: #8d1022; stroke-width: 3.5; }
+      .processNo { font: 700 19px Arial, sans-serif; fill: #a71930; text-anchor: middle; }
+      .processText { font: 700 23px Arial, sans-serif; fill: #58101b; text-anchor: middle; }
+      .storeFill { fill: #fbf5f5; }
+      .storeLine { stroke: #8d1022; stroke-width: 3.5; fill: none; }
+      .storeText { font: 700 21px Arial, sans-serif; fill: #58101b; text-anchor: middle; }
+      .flow { stroke: #8d1022; stroke-width: 2.8; fill: none; marker-end: url(#arrow); }
+      .flowLabel { font: 17px Arial, sans-serif; fill: #363636; text-anchor: middle; }
+      .legend { font: 16px Arial, sans-serif; fill: #555; }
+    </style>
+  </defs>
+
+  <rect width="1920" height="1080" fill="#ffffff"/>
+  <rect x="0" y="0" width="1920" height="13" fill="#9c1327"/>
+  <text x="72" y="73" class="title">DATA FLOW DIAGRAM LEVEL 1</text>
+  <text x="75" y="108" class="subtitle">KBK Community Resource Management System</text>
+  <line x1="72" y1="126" x2="1848" y2="126" stroke="#dedede" stroke-width="2"/>
+
+  <!-- External entities: standard rectangles -->
+  <rect x="80" y="187" width="235" height="170" class="entity"/>
+  <text x="198" y="278" class="entityText">ADMINISTRATOR</text>
+  <rect x="80" y="515" width="235" height="145" class="entity"/>
+  <text x="198" y="594" class="entityText">DONOR</text>
+  <rect x="80" y="758" width="235" height="145" class="entity"/>
+  <text x="198" y="837" class="entityText">USER</text>
+
+  <!-- Processes: rounded rectangles -->
+  <rect x="565" y="180" width="485" height="150" rx="25" class="process"/>
+  <text x="808" y="220" class="processNo">1.0</text>
+  <text x="808" y="260" class="processText">Manage Donation Records</text>
+  <text x="808" y="289" class="processText">and Reports</text>
+
+  <rect x="565" y="378" width="485" height="150" rx="25" class="process"/>
+  <text x="808" y="418" class="processNo">2.0</text>
+  <text x="808" y="458" class="processText">Manage Categories, Allocation</text>
+  <text x="808" y="487" class="processText">and Updates</text>
+
+  <rect x="565" y="576" width="485" height="150" rx="25" class="process"/>
+  <text x="808" y="616" class="processNo">3.0</text>
+  <text x="808" y="656" class="processText">Record Donor Details and</text>
+  <text x="808" y="685" class="processText">Issue Receipts</text>
+
+  <rect x="565" y="774" width="485" height="150" rx="25" class="process"/>
+  <text x="808" y="814" class="processNo">4.0</text>
+  <text x="808" y="854" class="processText">Show Donation Summary</text>
+  <text x="808" y="883" class="processText">and Updates</text>
+
+  <!-- Data stores: Gane-Sarson open-ended data-store symbols -->
+  <rect x="1375" y="180" width="345" height="150" class="storeFill"/>
+  <path d="M1375 180 H1720 M1375 180 V330 M1375 330 H1720" class="storeLine"/>
+  <path d="M1410 180 V330" class="storeLine"/>
+  <text x="1565" y="244" class="storeText">D1 Donations</text>
+
+  <rect x="1375" y="378" width="345" height="150" class="storeFill"/>
+  <path d="M1375 378 H1720 M1375 378 V528 M1375 528 H1720" class="storeLine"/>
+  <path d="M1410 378 V528" class="storeLine"/>
+  <text x="1565" y="440" class="storeText">D2 Categories, Allocations</text>
+  <text x="1565" y="469" class="storeText">and Announcements</text>
+
+  <rect x="1375" y="576" width="345" height="150" class="storeFill"/>
+  <path d="M1375 576 H1720 M1375 576 V726 M1375 726 H1720" class="storeLine"/>
+  <path d="M1410 576 V726" class="storeLine"/>
+  <text x="1565" y="640" class="storeText">D3 Donors and Receipts</text>
+
+  <!-- 1.0 flows -->
+  <path d="M315 226 H565" class="flow"/>
+  <text x="440" y="210" class="flowLabel">Donation records and</text>
+  <text x="440" y="231" class="flowLabel">donor details</text>
+  <path d="M565 300 H315" class="flow"/>
+  <text x="440" y="324" class="flowLabel">Donation totals, donor list</text>
+  <text x="440" y="345" class="flowLabel">and reports</text>
+  <path d="M1050 220 H1375" class="flow"/>
+  <text x="1212" y="204" class="flowLabel">Donation and donor records</text>
+  <path d="M1375 292 H1050" class="flow"/>
+  <text x="1212" y="316" class="flowLabel">Existing records and totals</text>
+
+  <!-- 2.0 flows -->
+  <path d="M315 424 H565" class="flow"/>
+  <text x="440" y="407" class="flowLabel">Category, allocation and</text>
+  <text x="440" y="428" class="flowLabel">update details</text>
+  <path d="M565 498 H315" class="flow"/>
+  <text x="440" y="522" class="flowLabel">Allocation records and updates</text>
+  <path d="M1050 418 H1375" class="flow"/>
+  <text x="1212" y="402" class="flowLabel">Category, allocation and update data</text>
+  <path d="M1375 490 H1050" class="flow"/>
+  <text x="1212" y="514" class="flowLabel">Saved categories, allocations and updates</text>
+
+  <!-- 3.0 flows -->
+  <path d="M315 616 H565" class="flow"/>
+  <text x="440" y="600" class="flowLabel">Donor and donation details</text>
+  <path d="M565 688 H315" class="flow"/>
+  <text x="440" y="712" class="flowLabel">Acknowledgment receipt or</text>
+  <text x="440" y="733" class="flowLabel">thank-you message</text>
+  <path d="M1050 616 H1375" class="flow"/>
+  <text x="1212" y="600" class="flowLabel">Donor and receipt data</text>
+  <path d="M1375 688 H1050" class="flow"/>
+  <text x="1212" y="712" class="flowLabel">Saved donor and receipt data</text>
+  <path d="M1050 666 H1210 V330 H1375" class="flow"/>
+  <text x="1188" y="649" class="flowLabel">Verified donation record</text>
+
+  <!-- 4.0 flows -->
+  <path d="M315 814 H565" class="flow"/>
+  <text x="440" y="798" class="flowLabel">Login details</text>
+  <path d="M565 886 H315" class="flow"/>
+  <text x="440" y="910" class="flowLabel">Donation summary, needs</text>
+  <text x="440" y="931" class="flowLabel">and updates</text>
+  <path d="M1375 302 H1260 V824 H1050" class="flow"/>
+  <text x="1200" y="806" class="flowLabel">Totals and donation progress</text>
+  <path d="M1375 500 H1300 V866 H1050" class="flow"/>
+  <text x="1215" y="894" class="flowLabel">Current needs and updates</text>
+
+  <text x="74" y="1032" class="legend">Notation: rectangles = external entities · rounded rectangles = processes · open-ended symbols = data stores · arrows = data flows</text>
+</svg>
