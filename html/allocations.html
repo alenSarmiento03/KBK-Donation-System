@@ -170,7 +170,7 @@
             &times;
           </button>
         </div>
-        <form id="allocationForm">
+        <form id="allocationForm" novalidate>
           <input type="hidden" id="allocationDonationId" />
           <p id="allocationDonationSummary" class="allocation-summary"></p>
           <div class="form-group">
@@ -191,8 +191,10 @@
               class="form-control"
               min="0.01"
               step="0.01"
+              aria-describedby="allocationAmountHint allocationError"
               required
             />
+            <small id="allocationAmountHint"></small>
           </div>
           <div
             id="allocationError"

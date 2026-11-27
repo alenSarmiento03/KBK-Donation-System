@@ -51,7 +51,8 @@
       <p class="page-intro">
         Explore the items currently needed by KBK. Choose a category to find a way to help.
       </p>
-      <div class="category-grid">
+      <h2 class="section-title category-picker-heading" id="category-picker-heading">Browse by category</h2>
+      <div class="category-grid" role="group" aria-labelledby="category-picker-heading">
         <button
           type="button"
           class="category-card"
@@ -138,9 +139,16 @@
         Current Donation Needs
       </h2>
       <p class="page-intro">
-        KBK updates these amounts as needs change. Fully supplied items are marked complete.
+        See what KBK is collecting, how much has been received, and what still needs to be donated.
       </p>
       <div class="needs-grid public-needs-list" id="publicCurrentNeeds" aria-live="polite"></div>
+      <article class="proposed-donation-need" id="stray-animal-feeding">
+        <div>
+          <h3>Stray Animal Feeding Program</h3>
+          <p>Help feed stray dogs and cats in San Jose, Alitagtag, Batangas. KBK is planning the program. If you’d like to give sealed pet food, ask what the team can accept and where to drop it off.</p>
+        </div>
+        <a class="btn btn-outline" href="contact.html">Contact KBK about pet food</a>
+      </article>
       <section
         class="category-assistance-panel public-assistance-request"
         id="categoryAssistancePanel"

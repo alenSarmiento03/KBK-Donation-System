@@ -38,7 +38,22 @@ body {
 
 /* Landing Page Management: group the home-page controls without changing the
    shared admin form treatment. */
+.community-photo-section { margin: 3rem 0; }
+.community-photo-section > p { color: #526957; line-height: 1.55; }
+.community-photo-note { font-size: .85rem; }
+.community-photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+.community-photo-grid figure { margin: 0; overflow: hidden; border: 1px solid #d6e2d3; border-radius: 12px; background: #fff; }
+.community-photo-grid img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.community-photo-grid figcaption { padding: 14px 16px; color: #183b2a; font-weight: 700; }
+@media (max-width: 760px) { .community-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .community-photo-grid { grid-template-columns: 1fr; } }
 .content-editor-form { gap: 22px; }
+.landing-editor-intro { margin: 8px 0 16px; color: var(--gray); line-height: 1.5; }
+.landing-preview-link { margin-bottom: 24px; }
+.landing-editor-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 0; }
+.landing-editor-actions p { margin: 0; color: var(--primary-dark); line-height: 1.5; }
+.content-editor-form fieldset > label { display: grid; gap: 6px; margin: 0; }
+.content-editor-form fieldset :is(input:not([type="checkbox"]), textarea, select) { width: 100%; }
 .content-editor-form fieldset {
   grid-column: 1 / -1;
   display: grid;
@@ -68,11 +83,33 @@ body {
   font-size: 0.88rem;
   font-weight: 650;
 }
-.content-toggle input { width: 17px; height: 17px; accent-color: var(--primary); }
+.content-editor-form .content-toggle {
+  display: grid !important;
+  grid-template-columns: 18px minmax(0, 1fr);
+  justify-content: start !important;
+  cursor: pointer;
+}
+.content-editor-form .content-toggle input {
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+  accent-color: var(--primary);
+}
+.landing-field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.landing-field-pair > strong { grid-column: 1 / -1; }
+.landing-field-pair > label { min-width: 0; margin: 0; }
 .form-help { display: block; margin-top: 6px; color: var(--gray); font-size: 0.75rem; line-height: 1.4; }
 @media (max-width: 700px) {
   .content-toggle-grid,
-  .content-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .content-field-grid,
+  .landing-field-pair { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ================ NAVBAR ================ */
@@ -1278,6 +1315,18 @@ tr:hover td {
 .admin-form-grid > div:last-child {
   padding-bottom: 0.85rem;
 }
+#expenseForm {
+  align-items: start;
+}
+#expenseForm > .form-group {
+  margin-bottom: 0;
+}
+#expenseForm > .expense-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0;
+}
 .project-list-header {
   margin-top: 1.5rem;
 }
@@ -1906,6 +1955,36 @@ body.sidebar-open .sidebar-backdrop {
   font-weight: 650;
   text-decoration: none;
 }
+.admin-notifications {
+  position: relative;
+}
+.admin-notifications summary {
+  cursor: pointer;
+  list-style: none;
+}
+.admin-notifications summary::-webkit-details-marker { display: none; }
+.admin-notification-panel {
+  position: absolute;
+  z-index: 25;
+  inset-inline-end: 0;
+  top: calc(100% + 8px);
+  width: min(19rem, 72vw);
+  padding: 8px;
+  border: 1px solid #cedbcb;
+  border-radius: 10px;
+  background: #fffef9;
+  box-shadow: 0 8px 20px #183b2a22;
+}
+.admin-notification-panel > a:not([hidden]) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px;
+  color: #183b2a;
+}
+.admin-notification-panel > a[hidden] { display: none; }
+.admin-notification-panel > a:is(:hover, :focus-visible) { background: #edf3eb; }
+.admin-notification-panel > small:not(:empty) { display: block; padding: 8px; }
 .admin-notification-link strong {
   min-width: 1.35rem;
   padding: 0.05rem 0.3rem;
@@ -11329,7 +11408,10 @@ body[data-page="login"] .login-form-panel {
 }
 body[data-page="dashboard"] .sidebar,
 body[data-page="login"] .login-story {
-  background: #355d3c;
+  background:
+    linear-gradient(135deg, rgb(18 43 28 / 88%), rgb(18 43 28 / 66%)),
+    url("../photo.png/about-seedling-circle.jpg") center / cover no-repeat,
+    #355d3c;
 }
 body[data-page="dashboard"] .sidebar-menu a.active {
   border-left-color: #fffef9;
@@ -16038,5 +16120,72 @@ html body.public-editorial-page.page-updates .editorial-container {
   }
   html body[data-page="public"] :is(.public-home-hero, .public-page-hero, .editorial-hero) h1 {
     font-size: clamp(2rem, 10vw, 3rem) !important;
+  }
+}
+
+@layer kbk-admin-overview {
+  body[data-page="dashboard"] .dashboard-shortcuts .dashboard-shortcut-grid,
+  .dashboard-inbox-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+
+  body[data-page="dashboard"] .dashboard-shortcuts .dashboard-shortcut-grid > a,
+  .dashboard-inbox-grid > div {
+    min-height: 0 !important;
+    padding: 14px 16px !important;
+    border: 1px solid #cedbcb !important;
+    border-radius: 8px !important;
+    background: #f3f7f1 !important;
+    box-shadow: none !important;
+  }
+
+  body[data-page="dashboard"] .dashboard-shortcuts .dashboard-shortcut-grid > a:is(:hover, :focus-visible) {
+    border-color: #55795e !important;
+    background: #e6efe3 !important;
+  }
+
+  .dashboard-inbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block: 12px 16px;
+  }
+
+  .dashboard-inbox-grid h3 {
+    margin-block: 0 8px;
+    font-size: 1rem;
+  }
+
+  .dashboard-inbox-grid ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .dashboard-inbox-grid li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding-block: 8px;
+    border-top: 1px solid #cedbcb;
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 1050px) {
+    body[data-page="dashboard"] .dashboard-shortcuts .dashboard-shortcut-grid,
+    .dashboard-inbox-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+  }
+
+  @media (max-width: 650px) {
+    body[data-page="dashboard"] .dashboard-shortcuts .dashboard-shortcut-grid,
+    .dashboard-inbox-grid {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
   }
 }

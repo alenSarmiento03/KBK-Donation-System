@@ -3,6 +3,7 @@
    Uses Supabase for shared storage with a local browser cache
    ============================================ */
 
+const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 const STORAGE_KEY = "kbk_donations";
 const DONOR_KEY = "kbk_donors";
 const BENEFICIARY_KEY = "kbk_beneficiaries";
@@ -135,7 +136,7 @@ function loadScript(src) {
 }
 
 async function initializeMotionEnhancements(page) {
-  if (!["public", "dashboard", "login"].includes(page)) return;
+  if (!["dashboard", "login"].includes(page)) return;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
   try {
@@ -160,12 +161,9 @@ async function initializeMotionEnhancements(page) {
     gsap.ticker.lagSmoothing(0);
     window.kbkLenis = lenis;
 
-    const revealTargets =
-      page === "login"
-        ? ".login-card"
-        : page === "dashboard"
-          ? ".admin-context-bar, .main-content > .page-header, .main-content > .section-block"
-          : ".public-home-hero .hero-inner, .public-home-hero .hero-art, .public-dashboard-container > section, .public-page-content main > .public-page-hero, .public-page-content main > .hero, .public-page-content main > section";
+    const revealTargets = page === "login"
+      ? ".login-card"
+      : ".admin-context-bar, .main-content > .page-header, .main-content > .section-block";
     const animations = gsap.matchMedia();
     animations.add("(prefers-reduced-motion: no-preference)", () => {
       gsap.utils.toArray(revealTargets).forEach((element) => {
@@ -423,9 +421,9 @@ async function handleTransparencyEvidenceSubmit(event) {
     !file ||
     !PUBLIC_TRANSPARENCY_TYPES.has(file.type) ||
     file.size < 1 ||
-    file.size > 5 * 1024 * 1024
+    file.size > MAX_UPLOAD_BYTES
   ) {
-    window.alert("Choose a PDF, JPEG, PNG, or WebP file smaller than 5 MB.");
+    window.alert("Choose a PDF, JPEG, PNG, or WebP file up to 30 MB.");
     return;
   }
   submit.disabled = true;
@@ -1060,8 +1058,8 @@ async function uploadDonationReceipt(file, donationId) {
   }
   const extension = DONATION_RECEIPT_TYPES.get(file.type);
   if (!extension) throw new Error("Choose a PDF, JPEG, PNG, or WebP receipt.");
-  if (file.size <= 0 || file.size > 512 * 1024) {
-    throw new Error("Receipt files must be between 1 byte and 512 KB.");
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("Receipt files must be between 1 byte and 30 MB.");
   }
   if (!window.crypto?.randomUUID) {
     throw new Error(
@@ -1116,8 +1114,8 @@ async function uploadExpenseReceipt(file, expenseId) {
   }
   const extension = DONATION_RECEIPT_TYPES.get(file.type);
   if (!extension) throw new Error("Choose a PDF, JPEG, PNG, or WebP receipt.");
-  if (file.size <= 0 || file.size > 512 * 1024) {
-    throw new Error("Receipt files must be between 1 byte and 512 KB.");
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("Receipt files must be between 1 byte and 30 MB.");
   }
   if (!window.crypto?.randomUUID) {
     throw new Error(
@@ -1918,7 +1916,7 @@ function renderPublicNeeds() {
         </article>`;
       })
       .join("") ||
-    `<div class="empty-table public-empty-state" role="status"><strong>No current needs published yet</strong><p>${selectedCategory ? `No published needs currently match ${escapeHtml(selectedCategory)}. Choose another category or select it again to show all needs.` : "KBK will update this section when an item and requested quantity are confirmed."}</p><a class="btn btn-outline" href="updates.html">Check Updates</a></div>`;
+    `<div class="empty-table public-empty-state" role="status"><strong>${selectedCategory ? "No requests in this category" : "No open donation requests"}</strong><p>${selectedCategory ? `There are no published requests for ${escapeHtml(selectedCategory)}. Select it again to see all categories.` : "Check KBK’s updates for new requests and other ways to help."}</p><a class="btn btn-outline" href="updates.html">View KBK Updates</a></div>`;
 }
 
 function publicNeedUpdatedLabel(value) {
@@ -1955,7 +1953,7 @@ function renderHomeNeedProgress() {
         </article>`;
       })
       .join("") ||
-    '<div class="empty-table public-empty-state"><strong>No current needs published yet</strong><p>KBK will post verified community needs here.</p><a class="btn btn-outline" href="updates.html">Check Updates</a></div>';
+    '<div class="home-need-empty"><p>No verified donation needs are listed yet.</p><a class="public-text-link" href="updates.html">Check Updates</a></div>';
   container.setAttribute("aria-busy", "false");
 }
 
@@ -2077,12 +2075,32 @@ function renderPublicProjects() {
       ? status === "active"
       : ["active", "planned", "completed"].includes(status);
   });
+  if (!activeCampaignsOnly) {
+    const proposedProjects = [
+      {
+        name: "Community Feeding Project",
+        status: "Proposed",
+        description: "A proposed effort to prepare and share meals with local families in coordination with Alitagtag LGUs.",
+        imageUrl: "../photo.png/community-feeding-project.jpg",
+        imageAlt: "Children gathered around a table with plates and cups",
+      },
+      {
+        name: "Community Planting Project",
+        status: "Proposed",
+        description: "A proposed volunteer project to plant seedlings and care for shared green spaces in Alitagtag.",
+        imageUrl: "../photo.png/community-planting-project.jpg",
+        imageAlt: "People tending vegetables in raised garden beds",
+      },
+    ];
+    const existingNames = new Set(getProjects().map((project) => String(project.name).trim().toLowerCase()));
+    projects.push(...proposedProjects.filter((project) => !existingNames.has(project.name.toLowerCase())));
+  }
   setText("publicProjectsHeading", activeCampaignsOnly ? "Active Campaigns" : "Projects");
   setText(
     "publicProjectsDescription",
     activeCampaignsOnly
       ? "Campaigns currently marked active by KBK."
-      : "Current and completed activities published from KBK's project records.",
+      : "Explore active, planned, and completed projects, along with proposed community activities.",
   );
   container.innerHTML =
     projects
@@ -2099,18 +2117,38 @@ function renderPublicProjects() {
       )
       .join("") ||
     '<p class="empty-table">No public projects or activities are currently listed.</p>';
+  const fallbackImage = new URL("../photo.png/hero-projects.jpg", window.location.href).href;
+  for (const image of container.querySelectorAll(".public-card-image")) {
+    image.addEventListener("error", () => {
+      if (image.src !== fallbackImage) image.src = fallbackImage;
+    }, { once: true });
+  }
 }
 
 function projectImageMarkup(project) {
-  const imageUrl = String(project.imageUrl || "/photo.png/hero-projects.jpg").trim();
+  const isFoodPackCampaign =
+    String(project.name).trim().toLowerCase() === "community food pack campaign";
+  const fallback = new URL(
+    isFoodPackCampaign
+      ? "../photo.png/community-food-pack-campaign.webp"
+      : "../photo.png/hero-projects.jpg",
+    window.location.href,
+  );
+  let url = fallback;
   try {
-    const url = new URL(imageUrl, window.location.href);
-    const isSameSite = url.origin === window.location.origin;
-    if (!isSameSite && url.protocol !== "https:") return "";
-    return `<img class="public-card-image" src="${escapeHtml(url.href)}" alt="${escapeHtml(project.name)} project" loading="lazy">`;
+    const imageUrl = String(project.imageUrl || "").trim();
+    if (imageUrl) {
+      const candidate = new URL(imageUrl, window.location.href);
+      const localImage = candidate.origin === fallback.origin && candidate.protocol === fallback.protocol;
+      if (localImage || candidate.protocol === "https:") url = candidate;
+    }
   } catch {
-    return "";
+    // Keep the default illustration if a saved image URL cannot be parsed.
   }
+  const alt = url.href === fallback.href
+    ? (isFoodPackCampaign ? "Illustrative collage of people handing out food packs" : "")
+    : (project.imageAlt || "");
+  return `<img class="public-card-image" src="${escapeHtml(url.href)}" alt="${escapeHtml(alt)}" loading="lazy">`;
 }
 
 function renderPublicNews() {
@@ -2166,8 +2204,7 @@ function renderPublicNews() {
         </article>
     `,
       )
-      .join("") ||
-    '<p class="empty-table">There are no current announcements. Updates will appear here when schedules or activities are recorded by KBK.</p>';
+      .join("");
 }
 
 function renderPublicImpact(donations) {
@@ -2414,6 +2451,7 @@ async function submitPublicAssistanceRequest(event) {
 }
 
 function renderAssistanceRequests() {
+  renderAdminNotifications();
   const tbody = document.getElementById("assistanceRequestTableBody");
   if (!tbody) return;
   const canReview = getUserRole() !== "staff";
@@ -2756,6 +2794,7 @@ async function initializePublicSubmissionProtection() {
 }
 
 function renderPublicFeedback() {
+  renderAdminNotifications();
   const tbody = document.getElementById("publicFeedbackTableBody");
   if (!tbody) return;
   if (getUserRole() !== "admin") {
@@ -3057,7 +3096,7 @@ function renderSiteNavigation() {
     const polish = document.createElement("link");
     polish.id = "publicPolishStyles";
     polish.rel = "stylesheet";
-    polish.href = "../css/public-polish.css?v=20261127";
+    polish.href = "../css/public-polish.css?v=20261128-25";
     document.head.append(polish);
   }
   const publicMenu = document.querySelector(".navbar-menu");
@@ -3128,9 +3167,9 @@ function renderSiteNavigation() {
     const menuOrder = [
       "index.html",
       "about.html",
-      "donate.html",
       "categories.html",
       "transparency.html",
+      "donate.html",
       "public-projects.html",
       "events.html",
       "updates.html",
@@ -3138,33 +3177,10 @@ function renderSiteNavigation() {
       "contact.html",
     ];
     publicGroups.sort((a, b) => menuOrder.indexOf(a.href) - menuOrder.indexOf(b.href));
-    publicGroups.push(
-      publicGroups.splice(
-        publicGroups.findIndex((item) => item.href === "donate.html"),
-        1,
-      )[0],
-    );
-    // Keep the most-used routes visible and group supporting pages in More so
-    // the desktop header remains easy to scan.
-    const primaryRoutes = new Set([
-      "index.html",
-      "about.html",
-      "categories.html",
-      "transparency.html",
-      "donate.html",
-    ]);
-    const navLink = (group, isDropdownLink = false) => {
-      const classes = [group.href === currentPage ? "active" : "", isDropdownLink ? "public-dropdown-link" : ""]
-        .filter(Boolean)
-        .join(" ");
-      return `<a href="${group.href}" title="${group.description}"${classes ? ` class="${classes}"` : ""}${group.href === currentPage ? ' aria-current="page"' : ""}>${publicIcon(group.icon)}<span>${group.label}</span></a>`;
-    };
-    const primary = publicGroups.filter((group) => primaryRoutes.has(group.href));
-    const secondary = publicGroups.filter((group) => !primaryRoutes.has(group.href));
-    const hasActiveSecondary = secondary.some((group) => group.href === currentPage);
-    publicMenu.innerHTML =
-      primary.map((group) => `<li>${navLink(group)}</li>`).join("") +
-      `<li class="public-nav-more${hasActiveSecondary ? " has-active" : ""}"><details><summary>More <span aria-hidden="true">⌄</span></summary><ul>${secondary.map((group) => `<li>${navLink(group, true)}</li>`).join("")}</ul></details></li>`;
+    publicMenu.innerHTML = publicGroups.map((group) => {
+      const active = group.href === currentPage ? ' class="active" aria-current="page"' : "";
+      return `<li><a href="${group.href}" title="${group.description}"${active}>${publicIcon(group.icon)}<span>${group.label}</span></a></li>`;
+    }).join("");
     renderPublicPageLayout(publicMenu);
   }
   void renderLucideIcons().catch((error) =>
@@ -3341,9 +3357,17 @@ function insertAdminPageChrome(section) {
             <a href="dashboard.html">Home</a><span aria-hidden="true">/</span><span aria-current="page">${escapeHtml(section)}</span>
         </nav>
         <div class="admin-context-actions">
-            <a class="admin-notification-link" href="donations.html#donation-tracking" aria-label="Pending donation verification">
+            <details class="admin-notifications">
+            <summary class="admin-notification-link">
                 <span class="admin-notification-icon" aria-hidden="true"><i data-lucide="bell"></i></span><span>Notifications</span><strong id="adminPendingBadge">0</strong>
-            </a>
+            </summary>
+            <div class="admin-notification-panel">
+              <a href="donations.html#donation-tracking">Donations to verify <strong id="adminDonationAlerts">0</strong></a>
+              <a href="requests.html#assistanceRequestTableBody" data-admin-inbox-alert hidden>Pending assistance requests <strong id="adminAssistanceAlerts">—</strong></a>
+              <a href="requests.html#publicFeedbackTableBody" data-admin-inbox-alert hidden>New contact messages <strong id="adminContactAlerts">—</strong></a>
+              <small id="adminNotificationStatus" role="status"></small>
+            </div>
+            </details>
             <a class="admin-profile-link" href="accounts.html"><span class="admin-profile-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><span>${escapeHtml(currentUser)}</span></a>
             <a class="admin-context-logout" href="login.html?loggedOut=1"><i data-lucide="log-out" aria-hidden="true"></i><span>Logout</span></a>
         </div>`;
@@ -3570,16 +3594,16 @@ function renderPublicPageLayout(publicMenu) {
 function addPublicIllustrations() {
   const route = location.pathname.split("/").pop() || "index.html";
   const banners = {
-    "index.html": ["community-volunteers", "GIVING WITH CARE"],
-    "about.html": ["hero-about", "THE PEOPLE BEHIND THE PURPOSE"],
-    "donate.html": ["community-needs", "GIVE WITH CARE"],
-    "categories.html": ["hero-categories", "EVERYDAY ESSENTIALS"],
-    "transparency.html": ["hero-transparency", "OPEN BOOKS · SHARED PROGRESS"],
-    "public-projects.html": ["hero-projects", "BUILDING TOGETHER"],
-    "events.html": ["community-gathering", "BAYANIHAN IN ACTION"],
-    "updates.html": ["hero-updates", "LATEST FROM THE COMMUNITY"],
-    "assistance.html": ["hero-assistance", "WORKING TOGETHER"],
-    "contact.html": ["hero-contact", "LET’S CONNECT"],
+    "index.html": ["community-volunteers", "GIVING WITH CARE", "home-community-circle"],
+    "about.html": ["hero-about", "THE PEOPLE BEHIND THE PURPOSE", "about-seedling-circle"],
+    "donate.html": ["community-needs", "GIVE WITH CARE", "donate-food-packs"],
+    "categories.html": ["hero-categories", "EVERYDAY ESSENTIALS", "needs-community-checkup"],
+    "transparency.html": ["hero-transparency", "OPEN BOOKS · SHARED PROGRESS", "transparency-community-gathering"],
+    "public-projects.html": ["hero-projects", "BUILDING TOGETHER", "projects-community-games"],
+    "events.html": ["community-gathering", "BAYANIHAN IN ACTION", "events-community-festival"],
+    "updates.html": ["hero-updates", "LATEST FROM THE COMMUNITY", "updates-community-planning"],
+    "assistance.html": ["hero-assistance", "WORKING TOGETHER", "assistance-community-outreach"],
+    "contact.html": ["hero-contact", "LET’S CONNECT", "contact-hands-together"],
     "privacy.html": ["hero-privacy", "YOUR INFORMATION MATTERS"],
     "impact.html": ["hero-impact", "GIVING THAT MAKES A DIFFERENCE"],
     "public-distributions.html": ["hero-distributions", "SUPPORT REACHING COMMUNITIES"],
@@ -3600,8 +3624,9 @@ function addPublicIllustrations() {
     document.querySelector("main").prepend(hero);
   }
   hero.classList.add("public-image-hero");
-  hero.dataset.banner = banner[0];
-  hero.style.setProperty("--page-hero-image", 'url("../photo.png/' + banner[0] + '.jpg")');
+  const [bannerId, labelText, photo] = banner;
+  hero.dataset.banner = bannerId;
+  hero.style.setProperty("--page-hero-image", `url("../photo.png/${photo || bannerId}.jpg")`);
   let copy = hero.querySelector(".hero-inner, .public-page-hero-copy, .editorial-hero-copy");
   if (!copy) {
     copy = document.createElement("div");
@@ -3612,7 +3637,7 @@ function addPublicIllustrations() {
   if (!copy.querySelector(".eyebrow, .hero-badge")) {
     const label = document.createElement("p");
     label.className = "eyebrow";
-    label.textContent = banner[1];
+    label.textContent = labelText;
     copy.prepend(label);
   }
   // Previously decorative art is superseded by the page-specific background.
@@ -3622,6 +3647,7 @@ function addPublicIllustrations() {
     )
     .forEach((art) => art.remove());
   copy.querySelector(".event-art-note")?.remove();
+  if (photo) return;
   const note = document.createElement("small");
   note.className = "banner-art-note";
   note.textContent = "Background: AI-generated community illustration";
@@ -3895,6 +3921,23 @@ async function migrateLegacyDonationReceipts() {
   }
 }
 
+function renderAdminNotifications() {
+  if (!document.getElementById("adminPendingBadge")) return;
+  const donations = getDonations().filter(
+    (item) => normalizeDonationStatus(item.status) === "received",
+  ).length;
+  const isAdmin = getUserRole() === "admin";
+  const requests = isAdmin ? remoteAssistanceRequests?.filter((item) => item.status === "Pending").length : 0;
+  const messages = isAdmin ? remoteFeedbackMessages?.filter((item) => item.status === "New").length : 0;
+  document.querySelectorAll("[data-admin-inbox-alert]").forEach((link) => {
+    link.hidden = !isAdmin;
+  });
+  setText("adminDonationAlerts", donations);
+  setText("adminAssistanceAlerts", requests ?? "—");
+  setText("adminContactAlerts", messages ?? "—");
+  setText("adminPendingBadge", donations + (requests ?? 0) + (messages ?? 0));
+}
+
 function renderAdminOverview() {
   const list = getDonations();
   const verifiedDonations = list.filter((donation) =>
@@ -3917,7 +3960,7 @@ function renderAdminOverview() {
   setText("donorCount", computeStats(verifiedDonations).uniqueDonors);
   setText("pendingVerificationCount", pendingCount);
   setText("recentActivityCount", activities.length);
-  setText("adminPendingBadge", pendingCount);
+  renderAdminNotifications();
 
   const recentDonationsBody = document.getElementById("recentDonationsBody");
   if (recentDonationsBody) {
@@ -4227,6 +4270,14 @@ function updateDonationStatus(id, status, rejectionReason = "") {
   renderPublicPage();
 }
 
+function remainingAllocationCents(donation) {
+  const allocated = (donation.allocations || []).reduce(
+    (sum, allocation) => sum + Math.round(Number(allocation.amount || 0) * 100),
+    0,
+  );
+  return Math.max(0, Math.round(Number(donation.amount || 0) * 100) - allocated);
+}
+
 function openAllocationModal(id) {
   if (getUserRole() === "staff") return;
   const donation = getDonations().find((item) => item.id === id && item.type === "cash");
@@ -4235,11 +4286,7 @@ function openAllocationModal(id) {
     window.alert("Verify this donation before allocating its funds.");
     return;
   }
-  const allocated = (donation.allocations || []).reduce(
-    (sum, allocation) => sum + Number(allocation.amount || 0),
-    0,
-  );
-  const remaining = Math.max(0, Number(donation.amount || 0) - allocated);
+  const remaining = remainingAllocationCents(donation) / 100;
   if (remaining <= 0) {
     window.alert("This donation has no unallocated balance remaining.");
     return;
@@ -4247,6 +4294,7 @@ function openAllocationModal(id) {
   document.getElementById("allocationForm").reset();
   document.getElementById("allocationDonationId").value = String(id);
   document.getElementById("allocationAmount").max = remaining.toFixed(2);
+  setText("allocationAmountHint", `Available to allocate: ${peso(remaining)}.`);
   setText(
     "allocationDonationSummary",
     `${donationReference(id)} · ${getDonationDonorName(donation)} · ${peso(remaining)} remaining`,
@@ -4265,7 +4313,8 @@ function handleAllocationSubmit(event) {
   if (getUserRole() === "staff") return;
   const id = Number(document.getElementById("allocationDonationId").value);
   const purpose = document.getElementById("allocationPurpose").value.trim();
-  const amount = Number(document.getElementById("allocationAmount").value);
+  const amountInput = document.getElementById("allocationAmount");
+  const amount = amountInput.valueAsNumber;
   const donations = getDonations();
   const donation = donations.find((item) => item.id === id && item.type === "cash");
   const error = document.getElementById("allocationError");
@@ -4279,13 +4328,13 @@ function handleAllocationSubmit(event) {
     error.style.display = "block";
     return;
   }
-  const allocated = (donation.allocations || []).reduce(
-    (sum, allocation) => sum + Number(allocation.amount || 0),
-    0,
-  );
-  if (allocated + amount > Number(donation.amount || 0) + 0.000001) {
-    error.textContent = `Allocation exceeds the remaining balance of ${peso(Math.max(0, donation.amount - allocated))}.`;
+  const remaining = remainingAllocationCents(donation);
+  if (amountInput.validity.stepMismatch || Math.round(amount * 100) > remaining) {
+    error.textContent = amountInput.validity.stepMismatch
+      ? "Enter a peso amount with up to two decimal places."
+      : `You can allocate up to ${peso(remaining / 100)} from this donation.`;
     error.style.display = "block";
+    amountInput.focus();
     return;
   }
 
@@ -4489,8 +4538,8 @@ async function handleFormSubmit(e) {
     error.style.display = "block";
     return;
   }
-  if (proofFile && (proofFile.size <= 0 || proofFile.size > 512 * 1024)) {
-    error.textContent = "Receipt files must be between 1 byte and 512 KB.";
+  if (proofFile && (proofFile.size <= 0 || proofFile.size > MAX_UPLOAD_BYTES)) {
+    error.textContent = "Receipt files must be between 1 byte and 30 MB.";
     error.style.display = "block";
     return;
   }
@@ -5932,8 +5981,8 @@ async function handleExpenseSubmit(event) {
     window.alert("Choose a PDF, JPEG, PNG, or WebP receipt.");
     return;
   }
-  if (receiptFile && (receiptFile.size <= 0 || receiptFile.size > 512 * 1024)) {
-    window.alert("Receipt files must be between 1 byte and 512 KB.");
+  if (receiptFile && (receiptFile.size <= 0 || receiptFile.size > MAX_UPLOAD_BYTES)) {
+    window.alert("Receipt files must be between 1 byte and 30 MB.");
     return;
   }
   const expenses = getExpenses();
@@ -6868,6 +6917,34 @@ function initializeDashboardClocks() {
   window.setInterval(updateClocks, 1000);
 }
 
+function initializeHomeClock() {
+  const clock = document.getElementById("homeLocalClock");
+  if (!clock) return;
+
+  const time = clock.querySelector(".home-local-clock-time");
+  const date = clock.querySelector(".home-local-clock-date");
+  const timeZone = "Asia/Manila";
+  const timeFormatter = new Intl.DateTimeFormat("en-PH", {
+    timeZone, hour: "numeric", minute: "2-digit", hour12: true,
+  });
+  const dateFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone, month: "2-digit", day: "2-digit", year: "numeric",
+  });
+
+  const update = () => {
+    const now = new Date();
+    time.dateTime = now.toISOString();
+    time.textContent = timeFormatter.format(now);
+    date.textContent = dateFormatter.format(now);
+    const [month, day, year] = date.textContent.split("/");
+    date.dateTime = `${year}-${month}-${day}`;
+  };
+
+  update();
+  clock.hidden = false;
+  window.setInterval(update, 1000);
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   const page = document.body.dataset.page;
   renderSiteNavigation();
@@ -6877,6 +6954,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
   initializeDashboardClocks();
+  initializeHomeClock();
   if (page === "dashboard") initializeSidebarScrollPersistence();
   if (page === "public")
     initializeSidebarScrollPersistence(".public-sidebar", PUBLIC_SIDEBAR_SCROLL_KEY);
@@ -6890,6 +6968,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       await initializeContentManagement(page);
     } catch (error) {
       console.error("Content management unavailable", error);
+      const editor = document.getElementById("contentEditor");
+      if (editor) editor.textContent = "Unable to load content management. Check your connection and confirm the content-management database setup is applied, then refresh this page.";
       showSystemStatus(
         "Events and homepage content could not load. Confirm content-management.sql is applied.",
         true,
@@ -7107,6 +7187,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       ?.addEventListener("change", renderPublicFeedback);
     renderAssistanceRequests();
     renderPublicFeedback();
+    if (role === "admin" && document.getElementById("adminPendingBadge")) {
+      const loads = [];
+      if (remoteAssistanceRequests === null && !document.getElementById("assistanceRequestTableBody"))
+        loads.push(loadAdminAssistanceRequests());
+      if (remoteFeedbackMessages === null && !document.getElementById("publicFeedbackTableBody"))
+        loads.push(loadAdminFeedbackMessages());
+      void Promise.allSettled(loads).then(() => {
+        renderAdminNotifications();
+        const unavailable = remoteAssistanceRequests === null || remoteFeedbackMessages === null;
+        setText("adminNotificationStatus", unavailable ? "Some inbox counts are unavailable." : "");
+      });
+    }
     renderInventory();
     renderSystemSettings();
     renderProjectTable();

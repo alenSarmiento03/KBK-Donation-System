@@ -81,8 +81,8 @@ drop policy if exists public_home on public.kbk_home_content;
 create policy public_home on public.kbk_home_content for select to anon, authenticated using (true);
 -- Private bucket: approved images may be downloaded; draft media stays private.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('kbk-media','KBK Media',false,5242880,array['image/jpeg','image/png','image/webp'])
-on conflict(id) do nothing;
+values ('kbk-media','KBK Media',false,31457280,array['image/jpeg','image/png','image/webp'])
+on conflict(id) do update set file_size_limit = excluded.file_size_limit;
 drop policy if exists media_admin on storage.objects;
 create policy media_admin on storage.objects for all to authenticated
 using (bucket_id = 'kbk-media' and public.kbk_is_content_admin())

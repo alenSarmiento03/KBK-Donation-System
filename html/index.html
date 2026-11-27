@@ -76,9 +76,9 @@
               <a class="btn" href="assistance.html">Request Assistance</a>
             </nav>
             <ul class="hero-trust-list" aria-label="KBK trust commitments">
-              <li><span aria-hidden="true">✓</span> Verified records</li>
-              <li><span aria-hidden="true">⌑</span> Privacy protected</li>
-              <li><span aria-hidden="true">↗</span> Transparent reporting</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg> Verified records</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4 3 7 7 10 4-3 7-6 7-10V6zM9 12l2 2 4-4" /></svg> Privacy protected</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5" /></svg> Transparent reporting</li>
             </ul>
           </div>
           <div class="hero-art" aria-label="Community giving overview">
@@ -100,14 +100,18 @@
         </header>
 
         <main class="container public-dashboard-container">
+          <div class="home-local-clock" id="homeLocalClock" role="group" aria-label="Philippine date and time" hidden>
+            <time class="home-local-clock-time"></time>
+            <time class="home-local-clock-date"></time>
+          </div>
           <p class="public-data-status" id="publicDataStatus" role="status" aria-live="polite">
             Loading the latest community data…
           </p>
           <section class="home-quick-actions" aria-label="Quick actions">
-            <a href="donate.html"><span class="home-action-icon" aria-hidden="true">♥</span><span><strong>Donate</strong><small>Choose a way to give</small></span></a>
-            <a href="categories.html"><span class="home-action-icon" aria-hidden="true">□</span><span><strong>Current needs</strong><small>See what is needed now</small></span></a>
-            <a href="assistance.html"><span class="home-action-icon" aria-hidden="true">✦</span><span><strong>Request assistance</strong><small>Ask KBK for support</small></span></a>
-            <a href="transparency.html"><span class="home-action-icon" aria-hidden="true">▥</span><span><strong>Transparency report</strong><small>View verified records</small></span></a>
+            <a href="donate.html"><span class="home-action-icon" aria-hidden="true"><i data-lucide="heart-handshake">♥</i></span><span><strong>Donate</strong><small>Choose a way to give</small></span></a>
+            <a href="categories.html"><span class="home-action-icon" aria-hidden="true"><i data-lucide="package">□</i></span><span><strong>Current needs</strong><small>See what is needed now</small></span></a>
+            <a href="assistance.html"><span class="home-action-icon" aria-hidden="true"><i data-lucide="hand-heart">✦</i></span><span><strong>Request assistance</strong><small>Ask KBK for support</small></span></a>
+            <a href="transparency.html"><span class="home-action-icon" aria-hidden="true"><i data-lucide="file-chart-column">▥</i></span><span><strong>Transparency report</strong><small>View verified records</small></span></a>
           </section>
 
           <section class="home-how-it-works" aria-labelledby="how-it-works-heading">
@@ -128,6 +132,13 @@
               <a href="categories.html">View all current needs <span aria-hidden="true">→</span></a>
             </div>
             <div id="homeNeedProgress" class="home-need-progress-grid" aria-live="polite" aria-busy="true"><p class="empty-table">Loading current needs…</p></div>
+            <article class="proposed-donation-need">
+              <div>
+                <h3>Stray Animal Feeding Program</h3>
+                <p>KBK is exploring a feeding program for stray dogs and cats in San Jose, Alitagtag, Batangas. Ask KBK what pet food it can accept and how to arrange a drop-off.</p>
+              </div>
+              <a class="btn btn-outline" href="contact.html">Ask about pet food donations</a>
+            </article>
           </section>
           <section class="public-summary-section" aria-labelledby="donation-summary-heading">
             <div class="public-section-heading">
@@ -205,8 +216,29 @@
             <a class="btn btn-outline" href="updates.html">View updates <span aria-hidden="true">→</span></a>
           </section>
 
-          <div class="public-dashboard-columns">
+          <div>
             <div class="public-dashboard-primary">
+              <section class="public-needs-overview" aria-labelledby="current-needs-heading">
+                <div class="public-section-heading">
+                  <div>
+                    <h2 class="section-title" id="current-needs-heading">Current Needs</h2>
+                    <p>Items and quantities currently requested by KBK</p>
+                  </div>
+                </div>
+                <div
+                  class="public-needs-list"
+                  id="publicCurrentNeeds"
+                  aria-live="polite"
+                  aria-busy="true"
+                >
+                  <p class="empty-table">Loading current needs…</p>
+                </div>
+                <p class="public-privacy-note">
+                  Stock and requested quantities are maintained by KBK. Fully supplied items are
+                  clearly marked and are no longer shown as urgent.
+                </p>
+                <a class="public-text-link" href="categories.html">All categories &amp; needs</a>
+              </section>
               <section class="public-campaigns" aria-labelledby="campaign-progress-heading">
                 <h2 class="section-title" id="campaign-progress-heading">
                   Current Campaign Progress
@@ -347,37 +379,14 @@
               </section>
             </div>
 
-            <aside class="public-dashboard-secondary" aria-label="Community information">
-              <section class="public-needs-overview" aria-labelledby="current-needs-heading">
-                <div class="public-section-heading">
-                  <div>
-                    <h2 class="section-title" id="current-needs-heading">Current Needs</h2>
-                    <p>Items and quantities currently requested by KBK</p>
-                  </div>
-                </div>
-                <div
-                  class="public-needs-list"
-                  id="publicCurrentNeeds"
-                  aria-live="polite"
-                  aria-busy="true"
-                >
-                  <p class="empty-table">Loading current needs…</p>
-                </div>
-                <p class="public-privacy-note">
-                  Stock and requested quantities are maintained by KBK. Fully supplied items are
-                  clearly marked and are no longer shown as urgent.
-                </p>
-                <a class="public-text-link" href="categories.html">All categories &amp; needs</a>
-              </section>
-            </aside>
           </div>
 
           <section class="home-trust-section" aria-labelledby="trust-heading">
             <h2 class="section-title" id="trust-heading">Built for trust</h2>
             <div class="home-trust-grid">
-              <article><span aria-hidden="true">✓</span><div><h3>Verified records</h3><p>Public totals reflect contributions reviewed by KBK.</p></div></article>
-              <article><span aria-hidden="true">⌑</span><div><h3>Privacy protected</h3><p>Personal contact details and recipient identities are never shown publicly.</p></div></article>
-              <article><span aria-hidden="true">▥</span><div><h3>Transparent reporting</h3><p>See verified donations, allocations, expenses, and published documents.</p></div></article>
+              <article><span aria-hidden="true"><i data-lucide="badge-check">✓</i></span><div><h3>Verified records</h3><p>Public totals reflect contributions reviewed by KBK.</p></div></article>
+              <article><span aria-hidden="true"><i data-lucide="shield-check">⌑</i></span><div><h3>Privacy protected</h3><p>Personal contact details and recipient identities are never shown publicly.</p></div></article>
+              <article><span aria-hidden="true"><i data-lucide="file-chart-column">▥</i></span><div><h3>Transparent reporting</h3><p>See verified donations, allocations, expenses, and published documents.</p></div></article>
             </div>
           </section>
         </main>

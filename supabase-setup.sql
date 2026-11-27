@@ -504,7 +504,7 @@ values (
     'kbk-donation-receipts',
     'KBK Donation Receipts',
     false,
-    524288,
+    31457280,
     array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do update
@@ -599,7 +599,7 @@ values (
     'kbk-public-transparency',
     'KBK Public Transparency Documents',
     true,
-    5242880,
+    31457280,
     array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do update
