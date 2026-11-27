@@ -80,17 +80,19 @@
               <p>Your account credentials are managed by Supabase Authentication.</p>
             </div>
           </div>
-          <div class="account-warning alert alert-success">
-            <strong>Administrator access only:</strong> Create one admin in Supabase Authentication,
-            then add the account to <code>kbk_profiles</code> with the <code>admin</code> role. This
-            app never stores passwords.
-          </div>
+          <div class="account-warning alert alert-success"><strong>Administrator access only:</strong> Add an administrator using their email and a strong temporary password. Share the password securely.</div>
+          <form id="createAdminAccountForm" class="admin-form-grid">
+            <div class="form-group"><label for="newAdminName">Account name</label><input class="form-control" id="newAdminName" maxlength="80" required /></div>
+            <div class="form-group"><label for="newAdminEmail">Email address</label><input class="form-control" id="newAdminEmail" type="email" maxlength="254" autocomplete="off" required /></div>
+            <div class="form-group"><label for="newAdminPassword">Temporary password</label><input class="form-control" id="newAdminPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required /><small>At least 12 characters.</small></div>
+            <button class="btn btn-primary" type="submit">Add administrator</button>
+            <p id="createAdminAccountStatus" role="status" aria-live="polite"></p>
+          </form>
           <div class="page-header compact project-list-header">
             <div>
               <h2>Administrator account</h2>
               <p>
-                Reset your password or disable the account in Supabase. Do not create staff
-                profiles.
+                Password resets and account deactivation are managed in Supabase.
               </p>
             </div>
           </div>

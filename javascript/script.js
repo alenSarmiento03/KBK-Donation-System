@@ -2357,7 +2357,7 @@ async function submitPublicAssistanceRequest(event) {
   ) {
     message.dataset.error = "true";
     message.textContent =
-      "Complete the required fields and confirm you are submitting for a Lipa City LGU before submitting.";
+      "Complete the required fields and confirm you are submitting for a Alitagtag LGU before submitting.";
     return;
   }
 
@@ -3112,7 +3112,7 @@ function renderSiteNavigation() {
       label: "Request Assistance",
       href: "assistance.html",
       icon: "circle-help",
-      description: "Submit an assistance request on behalf of a Lipa City LGU.",
+      description: "Submit an assistance request on behalf of a Alitagtag LGU.",
     },
     {
       label: "Contact Us",
@@ -3559,7 +3559,7 @@ function renderPublicPageLayout(publicMenu) {
     policyNav.className = "legal-footer-links";
     policyNav.setAttribute("aria-label", "Privacy and donation information");
     policyNav.innerHTML =
-      '<a href="public-projects.html">Projects</a><a href="events.html">Events</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a><a href="index.html#adminLogin">Admin Login</a>';
+      '<a href="public-projects.html">Projects</a><a href="events.html">Events</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a>';
     publicFooter.append(policyNav);
   }
   initializePublicNavigation(nav);
@@ -6522,6 +6522,32 @@ function renderAccounts() {
     '<tr><td class="empty-table">Your administrator account is managed securely in Supabase Authentication. Passwords are never stored by this browser app.</td></tr>';
 }
 
+async function createAdminAccount(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = document.getElementById("createAdminAccountStatus");
+  if (!supabaseClient || !supabaseUser || getUserRole() !== "admin") {
+    status.textContent = "Only a signed-in administrator can add an account.";
+    return;
+  }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  status.textContent = "Creating account…";
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("create-admin-account", {
+      body: { username: document.getElementById("newAdminName").value.trim(), email: document.getElementById("newAdminEmail").value.trim(), password: document.getElementById("newAdminPassword").value },
+    });
+    if (error || data?.error) throw new Error(data?.error || "Unable to create account. Check the details or contact the system administrator.");
+    form.reset();
+    status.textContent = "Administrator account created. Share the temporary password securely.";
+    logActivity("Created an administrator account");
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function importLegacyBrowserData() {
   if (getUserRole() !== "admin" || !supabaseClient || !supabaseUser) {
     window.alert("Only a signed-in Supabase administrator can import browser data.");
@@ -7096,6 +7122,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  document.getElementById("createAdminAccountForm")?.addEventListener("submit", createAdminAccount);
   document.getElementById("donationForm")?.addEventListener("submit", handleFormSubmit);
   document
     .getElementById("migrateLegacyReceiptsBtn")

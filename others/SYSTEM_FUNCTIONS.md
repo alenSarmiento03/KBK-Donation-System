@@ -8,7 +8,7 @@ The website is a set of static HTML pages sharing [`script.js`](script.js) and [
 
 The app currently has two page modes:
 
-- **Public/user pages:** visitors have view-only access to published donation totals, donor counts, donation progress, needs, projects, and distribution information. Separate public forms accept Lipa City LGU assistance requests and contact messages; these submissions do not grant access to or permission to change donation records.
+- **Public/user pages:** visitors have view-only access to published donation totals, donor counts, donation progress, needs, projects, and distribution information. Separate public forms accept Alitagtag LGU assistance requests and contact messages; these submissions do not grant access to or permission to change donation records.
 - **Admin pages:** active Supabase administrator accounts can manage donations, donors, beneficiaries, projects, inventory, allocations, distributions, expenses, reports, and inbox records.
 
 There is no separate member or staff role in the current setup. Admin authorization is checked in the app and enforced by Supabase Row Level Security (RLS).
