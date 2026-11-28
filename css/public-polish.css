@@ -3102,3 +3102,5 @@ html body[data-page="public"].page-about .community-photo-section {
     }
   }
 }
+
+.public-request-form #applyScannedName[hidden] { display: none; }

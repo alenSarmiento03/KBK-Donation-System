@@ -179,7 +179,7 @@
                   <th>Date Received</th>
                   <th>Purpose</th>
                   <th>Status</th>
-                  <th>Receipt / proof</th>
+                  <th>KBK receipt</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -371,6 +371,53 @@
           <div class="modal-footer">
             <button type="button" class="btn btn-outline" id="modalCancel">Cancel</button
             ><button type="submit" class="btn btn-primary">Save Donation</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="modal-overlay" id="allocationModalOverlay">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="allocationModalTitle">Allocate Donation</h2>
+          <button class="modal-close" id="allocationModalClose" type="button" aria-label="Close">
+            &times;
+          </button>
+        </div>
+        <form id="allocationForm" novalidate>
+          <input type="hidden" id="allocationDonationId" />
+          <p id="allocationDonationSummary" class="allocation-summary"></p>
+          <div class="form-group">
+            <label for="allocationPurpose">Allocation Purpose</label
+            ><input
+              type="text"
+              id="allocationPurpose"
+              class="form-control"
+              placeholder="e.g. Food Assistance"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="allocationAmount">Amount (₱)</label
+            ><input
+              type="number"
+              id="allocationAmount"
+              class="form-control"
+              min="0.01"
+              step="0.01"
+              aria-describedby="allocationAmountHint allocationError"
+              required
+            />
+            <small id="allocationAmountHint"></small>
+          </div>
+          <div
+            id="allocationError"
+            class="alert alert-danger"
+            role="alert"
+            style="display: none"
+          ></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" id="allocationCancel">Cancel</button
+            ><button type="submit" class="btn btn-primary">Save Allocation</button>
           </div>
         </form>
       </div>

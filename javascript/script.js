@@ -247,7 +247,9 @@ async function initializeSupabaseClient() {
     await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js");
   }
   if (!window.supabase?.createClient) throw new Error("Supabase client did not load.");
-  supabaseClient = window.supabase.createClient(projectUrl.origin, config.anonKey);
+  supabaseClient = window.supabase.createClient(projectUrl.origin, config.anonKey, {
+    auth: { experimental: { passkey: true } },
+  });
 }
 
 function cacheRemoteValue(key, value) {
@@ -581,36 +583,54 @@ async function initializeSupabaseForPage(page) {
   }
 }
 
+const confirmingLists = new Set();
+
+async function writeSharedRevision(key, value) {
+  const revision = remoteRevisions.get(key);
+  if (!Number.isInteger(revision))
+    throw new Error(
+      "This record has no loaded server revision. Reload the page before saving.",
+    );
+  const { data, error } = await supabaseClient
+    .from("kbk_app_data")
+    .update({
+      data: value,
+      updated_by: supabaseUser.id,
+      updated_at: new Date().toISOString(),
+      revision: revision + 1,
+    })
+    .eq("data_key", key)
+    .eq("revision", revision)
+    .select("revision")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data)
+    throw new Error(
+      "Another administrator changed this data after you opened the page. Reload before making further changes.",
+    );
+  remoteRevisions.set(key, data.revision);
+}
+
+// Keep the previously confirmed value visible until the server accepts the revision.
+async function saveConfirmedList(key, list) {
+  if (!supabaseUser || !supabaseClient) throw new Error("Sign in and reload before saving.");
+  if (confirmingLists.has(key) || pendingSharedWrites.has(key))
+    throw new Error("Finish syncing the previous change before saving again.");
+  confirmingLists.add(key);
+  try {
+    await writeSharedRevision(key, list);
+    writeSharedCache(key, list);
+  } finally {
+    confirmingLists.delete(key);
+  }
+}
+
 function persistSharedData(key, value) {
   if (!SHARED_DATA_KEYS.includes(key) || !supabaseClient || !supabaseUser) return;
   const previousWrite = pendingSharedWrites.get(key) || Promise.resolve();
   const nextWrite = previousWrite
     .catch(() => {})
-    .then(async () => {
-      const revision = remoteRevisions.get(key);
-      if (!Number.isInteger(revision))
-        throw new Error(
-          "This record has no loaded server revision. Reload the page before saving.",
-        );
-      const { data, error } = await supabaseClient
-        .from("kbk_app_data")
-        .update({
-          data: value,
-          updated_by: supabaseUser.id,
-          updated_at: new Date().toISOString(),
-          revision: revision + 1,
-        })
-        .eq("data_key", key)
-        .eq("revision", revision)
-        .select("revision")
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data)
-        throw new Error(
-          "Another administrator changed this data after you opened the page. Reload before making further changes.",
-        );
-      remoteRevisions.set(key, data.revision);
-    });
+    .then(() => writeSharedRevision(key, value));
   pendingSharedWrites.set(key, nextWrite);
   nextWrite
     .then(() => {
@@ -638,6 +658,12 @@ async function retryPendingSharedWrites() {
       return persistSharedData(key, value);
     });
     await Promise.all(retries);
+    const form = document.getElementById("allocationForm");
+    if (form?.dataset.awaitingSync === "true") {
+      delete form.dataset.awaitingSync;
+      closeAllocationModal();
+      renderDashboard();
+    }
     clearSystemStatus();
   } catch (error) {
     console.error("Unable to retry shared-data synchronization.", error);
@@ -927,6 +953,17 @@ function getDonationDonorProfile(donation) {
     : getDonors().find((donor) => String(donor.id) === String(donation.donorId)) || null;
 }
 
+function legacyDonorMatches(donation, donors) {
+  if (donation.donorId != null || donation.anonymous) return [];
+  const name = String(donation.donor || "").trim().toLocaleLowerCase();
+  if (!name || name === "anonymous donor") return [];
+  return donors.filter((donor) => String(donor.name || "").trim().toLocaleLowerCase() === name);
+}
+
+function donationStatusLabel(donation) {
+  return donation.voidRecord ? "Voided" : capitalize(normalizeDonationStatus(donation.status));
+}
+
 function populateDonationDonorOptions(selectedValue = "", searchValue = "") {
   const select = document.getElementById("donorSelection");
   if (!select) return;
@@ -947,7 +984,7 @@ function populateDonationDonorOptions(selectedValue = "", searchValue = "") {
     '<option value="">Select a donor</option>',
     ...donors.map(
       (donor) =>
-        `<option value="${escapeHtml(String(donor.id))}">${escapeHtml(donor.name)}${donor.organization ? ` — ${escapeHtml(donor.organization)}` : ""}</option>`,
+        `<option value="${escapeHtml(String(donor.id))}">${escapeHtml(donor.name)} (#${escapeHtml(donor.id)})${donor.organization ? ` — ${escapeHtml(donor.organization)}` : ""}</option>`,
     ),
     '<option value="__new__">Add a new donor</option>',
     '<option value="__anonymous__">Anonymous / identity not provided</option>',
@@ -976,23 +1013,11 @@ function migrateDonationDonorLinks() {
   if (getUserRole() !== "admin") return;
   const donors = getDonors();
   const donations = getDonations();
-  const donorIdsByName = new Map();
-  donors.forEach((donor) => {
-    const name = String(donor.name || "")
-      .trim()
-      .toLocaleLowerCase();
-    if (!name) return;
-    const ids = donorIdsByName.get(name) || [];
-    ids.push(donor.id);
-    donorIdsByName.set(name, ids);
-  });
-
   let changed = false;
   donations.forEach((donation) => {
-    if (donation.donorId != null || !String(donation.donor || "").trim()) return;
-    const matches = donorIdsByName.get(String(donation.donor).trim().toLocaleLowerCase()) || [];
+    const matches = legacyDonorMatches(donation, donors);
     if (matches.length !== 1) return;
-    donation.donorId = matches[0];
+    donation.donorId = matches[0].id;
     changed = true;
   });
   if (changed) saveDonations(donations);
@@ -1044,12 +1069,13 @@ function resolveDonationDonor(selection, enteredName) {
 }
 
 function saveDonations(list) {
+  if (!supabaseClient || !supabaseUser) throw new Error("Reconnect and sign in before saving donations.");
   const cleanedDonations = list.map((donation) => {
     const cleanDonation = { ...donation };
     delete cleanDonation.trackingCode;
     return cleanDonation;
   });
-  saveStoredList(STORAGE_KEY, cleanedDonations);
+  return saveStoredList(STORAGE_KEY, cleanedDonations);
 }
 
 async function uploadDonationReceipt(file, donationId) {
@@ -1086,26 +1112,6 @@ async function deleteStoredDonationReceipt(proof) {
     .from(DONATION_RECEIPTS_BUCKET)
     .remove([proof.path]);
   if (error) throw new Error(`Unable to remove the previous receipt: ${error.message}`);
-}
-
-async function openDonationReceipt(path) {
-  if (getUserRole() !== "admin" || !/^\d+\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/i.test(path)) {
-    throw new Error("This receipt is not available to this account.");
-  }
-  const receiptWindow = window.open("about:blank", "_blank");
-  if (!receiptWindow) throw new Error("Allow pop-ups for this site, then open the receipt again.");
-  receiptWindow.opener = null;
-
-  try {
-    const { data, error } = await supabaseClient.storage
-      .from(DONATION_RECEIPTS_BUCKET)
-      .createSignedUrl(path, 60, { download: true });
-    if (error) throw new Error(error.message);
-    receiptWindow.location.replace(data.signedUrl);
-  } catch (error) {
-    receiptWindow.close();
-    throw new Error(`Unable to open the private receipt: ${error.message}`);
-  }
 }
 
 async function uploadExpenseReceipt(file, expenseId) {
@@ -1175,7 +1181,7 @@ function createDonationAcknowledgement(donation) {
   const projectName =
     project?.name ||
     (donation.projectId ? "Project details unavailable" : "General community support");
-  const status = capitalize(normalizeDonationStatus(donation.status));
+  const status = donationStatusLabel(donation);
   const donor = getDonationDonorName(donation);
   const generatedDate = new Date().toLocaleString("en-PH", {
     year: "numeric",
@@ -1184,8 +1190,7 @@ function createDonationAcknowledgement(donation) {
     hour: "numeric",
     minute: "2-digit",
   });
-  const logoUrl = new URL("/photo.png/kbk-community-emblem-optimized.jpg", window.location.href)
-    .href;
+  const logoUrl = new URL("../photo.png/kbk-community-emblem-optimized.jpg", document.baseURI).href;
   const receiptHtml = `<!doctype html>
 <html lang="en">
 <head>
@@ -1263,7 +1268,7 @@ function createDonationAcknowledgement(donation) {
             <div class="detail"><span class="detail-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><div><small>Purpose</small><strong>${escapeHtml(donation.category || "Community support")}</strong></div></div>
             <div class="detail"><span class="detail-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6v10H3zM9 20v-6h6v6"/></svg></span><div><small>Project / activity</small><strong>${escapeHtml(projectName)}</strong></div></div>
         </section>
-        <div class="note"><strong>Please note:</strong> This is a donation acknowledgment generated from the KBK system. It is not a tax invoice, official government receipt, or certification of tax deductibility. The uploaded proof, if any, is available separately to authorized administrators.</div>
+        <div class="note"><strong>Please note:</strong> This is a donation acknowledgment generated from the KBK system. It is not a tax invoice, official government receipt, or certification of tax deductibility.</div>
         <section class="signatures"><div class="signature">Donor acknowledgment (optional)</div><div class="signature">KBK representative</div></section>
         <footer>Generated ${escapeHtml(generatedDate)} · Keep this record for your reference.<br>KBK Community Donation Tracking System</footer>
     </main>
@@ -1307,31 +1312,54 @@ function saveDonors(list) {
   saveStoredList(DONOR_KEY, list);
 }
 
+function manualBeneficiaryRecords(beneficiaries, distributions) {
+  return beneficiaries.map((beneficiary) => {
+    const history = Array.isArray(beneficiary.assistance) ? beneficiary.assistance : [];
+    const linkedIds = new Set(history.map((entry) => String(entry.distributionId)));
+    const legacy = distributions.filter((item) =>
+      Number(item.beneficiaryId) === Number(beneficiary.id) && !linkedIds.has(String(item.id)));
+    const assistance = history.filter((entry) => {
+      if (entry.distributionId != null) return false;
+      if (entry.source === "manual") return true;
+      // Older generated entries had no ID. Match at most one per distribution.
+      const index = legacy.findIndex((item) => item.date === entry.date &&
+        item.itemAmount === entry.description && (item.quantity || item.itemAmount) === entry.value);
+      if (index < 0) return true;
+      legacy.splice(index, 1);
+      return false;
+    }).map((entry) => ({ ...entry, source: "manual" }));
+    return { ...beneficiary, assistance };
+  });
+}
+
 function getBeneficiaries() {
-  if (publicDataUnavailable && document.body.dataset.page === "public") return [];
-  const raw = readSharedCache(BENEFICIARY_KEY);
-  if (!raw) {
-    writeSharedCache(BENEFICIARY_KEY, DEFAULT_BENEFICIARIES);
-    return DEFAULT_BENEFICIARIES.map((beneficiary) => ({
-      ...beneficiary,
-      assistance: [...beneficiary.assistance],
-    }));
-  }
-  try {
-    const beneficiaries = JSON.parse(raw);
-    if (!Array.isArray(beneficiaries)) throw new Error("Beneficiary storage must contain a list.");
-    return beneficiaries.map((beneficiary) => ({
-      ...beneficiary,
-      assistance: Array.isArray(beneficiary.assistance) ? beneficiary.assistance : [],
-    }));
-  } catch (error) {
-    console.error("Unable to read saved beneficiaries.", error);
-    return [];
-  }
+  const distributions = getDistributions();
+  const records = readStoredList(BENEFICIARY_KEY, "beneficiaries", DEFAULT_BENEFICIARIES);
+  return manualBeneficiaryRecords(records, distributions).map((beneficiary) => {
+    const deliveries = distributions.filter((item) =>
+      Number(item.beneficiaryId) === Number(beneficiary.id) &&
+      ["distributed", "completed"].includes(String(item.status).toLowerCase()));
+    return { ...beneficiary, assistance: beneficiary.assistance.concat(deliveries.map((item) => ({
+      distributionId: item.id, date: item.date, description: item.itemAmount,
+      value: item.quantity || item.itemAmount, status: item.status,
+    }))) };
+  });
 }
 
 function saveBeneficiaries(list) {
-  saveStoredList(BENEFICIARY_KEY, list);
+  return saveStoredList(BENEFICIARY_KEY, list.map((beneficiary) => ({
+    ...beneficiary, assistance: beneficiary.assistance.filter((entry) => entry.distributionId == null)
+      .map((entry) => ({ ...entry, source: "manual" })),
+  })));
+}
+
+async function saveDistributionRecords(list) {
+  // Retire legacy mirrored history before changing its source. Either save can safely be retried.
+  const stored = readStoredList(BENEFICIARY_KEY, "beneficiaries", DEFAULT_BENEFICIARIES);
+  const manual = manualBeneficiaryRecords(stored, getDistributions());
+  if (JSON.stringify(stored) !== JSON.stringify(manual))
+    await saveConfirmedList(BENEFICIARY_KEY, manual);
+  await saveConfirmedList(DISTRIBUTION_KEY, list);
 }
 
 function readStoredList(key, label, defaults = []) {
@@ -1352,6 +1380,7 @@ function readStoredList(key, label, defaults = []) {
 }
 
 function saveStoredList(key, list) {
+  if (confirmingLists.has(key)) throw new Error("Please wait for the current save to finish.");
   localStorage.setItem(key, JSON.stringify(list));
   return persistSharedData(key, list);
 }
@@ -1433,6 +1462,42 @@ function formatDate(dateStr) {
 function normalizeDonationStatus(status) {
   if (status === "pending") return "received";
   return DONATION_STATUSES.includes(status) ? status : "received";
+}
+
+// Reserve shared references separately from the editable donation list.
+async function advanceDonationReference(records, reserveNew) {
+  if (!supabaseClient || !supabaseUser) throw new Error("Sign in before updating donation references.");
+  const key = "kbk_donation_reference_counter";
+  let floor = records.reduce((max, item) => Math.max(max, Number(item.id)), 0);
+  for (const entry of getActivityLog()) {
+    for (const match of String(entry.action || "").matchAll(/\bDON-(\d+)\b/g)) {
+      floor = Math.max(floor, Number(match[1]));
+    }
+  }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const table = supabaseClient.from("kbk_app_data");
+    const { data: row, error } = await table.select("data,revision").eq("data_key", key).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row) {
+      const { error: initError } = await table.upsert(
+        { data_key: key, data: floor, revision: 1, updated_by: supabaseUser.id },
+        { onConflict: "data_key", ignoreDuplicates: true },
+      );
+      if (initError) throw new Error(initError.message);
+      continue;
+    }
+    const next = Math.max(floor, row.data) + (reserveNew ? 1 : 0);
+    if (!Number.isSafeInteger(row.data) || !Number.isSafeInteger(next))
+      throw new Error("Invalid donation reference counter. Review the shared records.");
+    if (next === row.data) return next;
+    const { data: saved, error: saveError } = await table.update({
+      data: next, revision: row.revision + 1, updated_by: supabaseUser.id,
+      updated_at: new Date().toISOString(),
+    }).eq("data_key", key).eq("revision", row.revision).select("revision").maybeSingle();
+    if (saveError) throw new Error(saveError.message);
+    if (saved) return next;
+  }
+  throw new Error("Another administrator is reserving a reference. Please try again.");
 }
 
 function donationReference(id) {
@@ -1584,55 +1649,11 @@ function computePublicStats(donations) {
     .filter((expense) => expense.verified === true)
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const beneficiaries = getBeneficiaries();
-  const beneficiaryIds = new Set(
-    beneficiaries
-      .filter((beneficiary) => beneficiary.id != null)
-      .map((beneficiary) => String(beneficiary.id)),
-  );
-  const distributions = getDistributions();
-  const helpedBeneficiaryIds = new Set();
-  beneficiaries.forEach((beneficiary) => {
-    if (beneficiary.id == null) return;
-    const planned = distributions.filter(
-      (distribution) =>
-        String(distribution.beneficiaryId) === String(beneficiary.id) &&
-        String(distribution.status).toLowerCase() === "planned",
-    );
-    const plannedAssistance = new Map();
-    planned.forEach((distribution) => {
-      const key = JSON.stringify([
-        distribution.date,
-        distribution.itemAmount,
-        distribution.quantity || distribution.itemAmount,
-      ]);
-      plannedAssistance.set(key, (plannedAssistance.get(key) || 0) + 1);
-    });
-    const hasRecordedHelp = beneficiary.assistance.some((assistance) => {
-      const key = JSON.stringify([assistance.date, assistance.description, assistance.value]);
-      const plannedCount = plannedAssistance.get(key) || 0;
-      if (plannedCount === 0) return true;
-      plannedAssistance.set(key, plannedCount - 1);
-      return false;
-    });
-    if (hasRecordedHelp) helpedBeneficiaryIds.add(String(beneficiary.id));
-  });
-
-  distributions
-    .filter((distribution) =>
-      ["distributed", "completed"].includes(String(distribution.status).toLowerCase()),
-    )
-    .filter(
-      (distribution) =>
-        distribution.beneficiaryId != null &&
-        beneficiaryIds.has(String(distribution.beneficiaryId)),
-    )
-    .forEach((distribution) => helpedBeneficiaryIds.add(String(distribution.beneficiaryId)));
-
   return {
     totalCash,
     allocated,
     used,
-    beneficiariesHelped: helpedBeneficiaryIds.size,
+    beneficiariesHelped: beneficiaries.filter((item) => item.assistance.length > 0).length,
     activeProjects: getProjects().filter(
       (project) => String(project.status).toLowerCase() === "active",
     ).length,
@@ -2359,6 +2380,80 @@ function handlePublicAssistanceSubmit(event) {
   void submitPublicAssistanceRequest(event);
 }
 
+function readIdName(text) {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const fields = {};
+  const label = /^(?:(?:apelyido|mga pangalan|pangalan|gitnang apelyido)\s*\/\s*)?(full name|last name|surname|given names?|first names?|middle name|name)\b\s*[:.-]?\s*(.*)$/i;
+  for (const [index, line] of lines.entries()) {
+    const match = line.match(label);
+    if (!match) continue;
+    const value = (match[2] || lines[index + 1] || "").trim();
+    if (!value || label.test(value) || /\b(address|date|birth|sex|nationality|signature|expiry)\b/i.test(value)) continue;
+    if (/^[\p{L}\p{M}][\p{L}\p{M} .,'’-]{0,119}$/u.test(value))
+      fields[match[1].toLowerCase().replace(/s$/, "")] = value;
+  }
+  const given = fields["given name"] || fields["first name"];
+  const family = fields.surname || fields["last name"];
+  const name = fields["full name"] || fields.name ||
+    (given && family ? [given, fields["middle name"], family].filter(Boolean).join(" ") : "");
+  return name.length <= 120 ? name : "";
+}
+
+function initializeIdScan() {
+  const fileInput = document.getElementById("representativeIdPhoto");
+  if (!fileInput) return;
+  const status = document.getElementById("idScanStatus");
+  const apply = document.getElementById("applyScannedName");
+  const field = document.getElementById("representativeName");
+  let candidate = "";
+  let scan = 0;
+  function clear() {
+    scan++;
+    candidate = "";
+    apply.hidden = true;
+    status.textContent = "";
+  }
+  fileInput.form.addEventListener("reset", clear);
+  apply.addEventListener("click", () => {
+    if (!candidate) return;
+    field.value = candidate;
+    clear();
+    status.textContent = "Name added. Check the spelling before submitting.";
+    field.focus();
+  });
+  fileInput.addEventListener("change", async () => {
+    clear();
+    const current = scan;
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        !file.size || file.size > MAX_UPLOAD_BYTES) {
+      status.textContent = "Choose a JPEG, PNG or WebP photo up to 30 MB, or type the name.";
+      return;
+    }
+    fileInput.disabled = true;
+    status.textContent = "Reading the name on your device…";
+    let worker;
+    try {
+      if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js");
+      worker = await window.Tesseract.createWorker("eng");
+      if (scan !== current) return;
+      const { data } = await worker.recognize(file);
+      if (scan !== current) return;
+      candidate = readIdName(data.text);
+      status.textContent = candidate ? `Name read from ID: ${candidate}. Check it against the photo.`
+        : "Could not identify a labeled name. Type the full name or try a clearer photo.";
+      apply.hidden = !candidate;
+    } catch {
+      if (scan === current) status.textContent = "The scan could not finish. Type the name or try another photo.";
+    } finally {
+      fileInput.disabled = false;
+      if (worker) await worker.terminate();
+    }
+  });
+}
+
 async function submitPublicAssistanceRequest(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2378,12 +2473,22 @@ async function submitPublicAssistanceRequest(event) {
   message.dataset.error = "false";
   if (!form.reportValidity()) return;
 
+  const representative = form.querySelector("#representativeName").value.trim();
+  const details = form.querySelector("#requestDescription").value.trim();
+  const description = `Representative: ${representative}\n${details}`;
+  if (!representative || details.length < 10 || description.length > 1500) {
+    message.dataset.error = "true";
+    message.textContent = !representative ? "Enter the representative’s full name." :
+      details.length < 10 ? "Describe the request in at least 10 characters." :
+      `Shorten the request by ${description.length - 1500} characters to include the representative’s name.`;
+    return;
+  }
   const request = {
     name: form.querySelector("#requestName").value.trim(),
     lguAttestation: form.querySelector("#requestLguEligibility").checked,
     contact,
     type: form.querySelector("#requestType").value,
-    description: form.querySelector("#requestDescription").value.trim(),
+    description,
     quantity: form.querySelector("#requestQuantity").value.trim(),
   };
   if (
@@ -4051,24 +4156,18 @@ function renderAdminTable(list) {
   tbody.innerHTML = sorted
     .map((d) => {
       const status = normalizeDonationStatus(d.status);
-      const proof = !d.proof
-        ? isStaff
-          ? "—"
-          : `<div class="action-group donation-proof-actions"><button type="button" class="btn btn-outline btn-xs" data-donation-acknowledgement="${Number(d.id)}">Create KBK receipt</button></div>`
+      const receipt = isStaff
+        ? "—"
+        : `<div class="action-group donation-proof-actions"><button type="button" class="btn btn-outline btn-xs" data-donation-acknowledgement="${Number(d.id)}">Create KBK receipt</button></div>`;
+      const statusControl = d.voidRecord
+        ? `<details><summary>Voided</summary><p>${escapeHtml(d.voidRecord.reason)}</p><small>${escapeHtml(d.voidRecord.by)} · ${escapeHtml(formatDate(d.voidRecord.date))}</small><ul>${d.voidRecord.allocations.map((item) => `<li>${escapeHtml(item.purpose)} · ${peso(item.amount)}</li>`).join("")}</ul></details>`
         : isStaff
-          ? '<span class="muted-text">Admin only</span>'
-          : d.proof.path
-            ? `<div class="action-group donation-proof-actions"><button type="button" class="btn btn-outline btn-xs" data-donation-acknowledgement="${Number(d.id)}">Create KBK receipt</button><button type="button" class="btn btn-outline btn-xs" data-donation-receipt="${escapeHtml(d.proof.path)}">Download uploaded proof</button></div>`
-            : safeLegacyReceiptUrl(d.proof.dataUrl)
-              ? `<div class="action-group donation-proof-actions"><button type="button" class="btn btn-outline btn-xs" data-donation-acknowledgement="${Number(d.id)}">Create KBK receipt</button><a class="btn btn-outline btn-xs" href="${escapeHtml(safeLegacyReceiptUrl(d.proof.dataUrl))}" download="${escapeHtml(d.proof.name || "uploaded-proof")}" target="_blank" rel="noopener">Download uploaded proof</a></div>`
-              : "—";
-      const statusControl = isStaff
         ? `<span class="badge badge-${status === "received" ? "pending" : status === "rejected" ? "rejected" : "success"}">${status === "received" ? "Pending" : capitalize(status)}</span>${status === "rejected" && d.rejectionReason ? `<small class="rejection-reason">${escapeHtml(d.rejectionReason)}</small>` : ""}`
         : `<select class="form-control status-select" data-donation-status="${escapeHtml(d.id)}" aria-label="Status for ${donationReference(d.id)}">${DONATION_STATUSES.map((stage) => `<option value="${stage}" ${stage === status ? "selected" : ""}>${stage === "received" ? "Pending" : capitalize(stage)}</option>`).join("")}</select>${status === "rejected" && d.rejectionReason ? `<small class="rejection-reason">${escapeHtml(d.rejectionReason)}</small>` : ""}`;
       const canAllocate = !["received", "rejected"].includes(status);
-      const actions = isStaff
+      const actions = isStaff || d.voidRecord
         ? '<span class="badge badge-pending">View Only</span>'
-        : `<div class="action-group donation-record-actions"><button class="btn btn-outline btn-sm" data-donation-action="allocate" data-donation-id="${escapeHtml(d.id)}" ${d.type !== "cash" ? 'disabled title="Cash donations only"' : !canAllocate ? 'disabled title="Verify the donation before allocating funds"' : ""}>Allocate</button><button class="btn btn-outline btn-sm" data-donation-action="edit" data-donation-id="${escapeHtml(d.id)}">Edit</button><button class="btn btn-danger btn-sm" data-donation-action="delete" data-donation-id="${escapeHtml(d.id)}">Delete</button></div>`;
+        : `<div class="action-group donation-record-actions"><button class="btn btn-outline btn-sm" data-donation-action="allocate" data-donation-id="${escapeHtml(d.id)}" ${d.type !== "cash" ? 'disabled title="Cash donations only"' : !canAllocate ? 'disabled title="Verify the donation before allocating funds"' : ""}>Allocate</button><button class="btn btn-outline btn-sm" data-donation-action="edit" data-donation-id="${escapeHtml(d.id)}">Edit</button><button class="btn btn-danger btn-sm" data-donation-action="delete" data-donation-id="${escapeHtml(d.id)}">${d.allocations?.length ? "Void" : "Delete"}</button></div>`;
       return `
         <tr>
             <td><strong>${donationReference(d.id)}</strong></td>
@@ -4078,7 +4177,7 @@ function renderAdminTable(list) {
             <td>${formatDate(d.date)}</td>
             <td>${escapeHtml(d.category || "—")}</td>
             <td>${statusControl}</td>
-            <td>${proof}</td>
+            <td>${receipt}</td>
             <td>${actions}</td>
         </tr>
     `;
@@ -4091,19 +4190,6 @@ function renderAdminTable(list) {
       if (button.dataset.donationAction === "allocate") openAllocationModal(id);
       if (button.dataset.donationAction === "edit") openEditModal(id);
       if (button.dataset.donationAction === "delete") deleteDonation(id);
-    });
-  });
-  tbody.querySelectorAll("[data-donation-receipt]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        await openDonationReceipt(button.dataset.donationReceipt);
-      } catch (error) {
-        console.error("Unable to open donation receipt.", error);
-        window.alert(error.message);
-      } finally {
-        button.disabled = false;
-      }
     });
   });
   tbody.querySelectorAll("[data-donation-acknowledgement]").forEach((button) => {
@@ -4144,7 +4230,7 @@ function renderAllocationTable(donations) {
   const tbody = document.getElementById("allocationTableBody");
   if (!tbody) return;
   const cashDonations = donations
-    .filter((d) => d.type === "cash")
+    .filter((d) => d.type === "cash" && !d.voidRecord)
     .sort((a, b) => b.date.localeCompare(a.date));
   const isStaff = getUserRole() === "staff";
   tbody.innerHTML =
@@ -4177,7 +4263,7 @@ function renderAllocationTable(donations) {
     );
   });
   tbody.querySelectorAll("[data-allocation-edit]").forEach((button) =>
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (getUserRole() === "staff") return;
       const records = getDonations();
       const donation = records.find((item) => item.id === Number(button.dataset.allocationEdit));
@@ -4205,10 +4291,13 @@ function renderAllocationTable(donations) {
       }
       donation.allocations[index] = updated;
       try {
-        saveDonations(records);
+        button.disabled = true;
+        button.textContent = "Saving…";
+        await saveDonations(records);
       } catch (error) {
         console.error("Unable to update donation allocation.", error);
-        window.alert("Unable to save this allocation in browser storage.");
+        showSystemStatus(donationSaveError(error), true);
+        renderDashboard();
         return;
       }
       logActivity(`Updated allocation for ${donationReference(donation.id)}: ${updated.purpose}`);
@@ -4217,7 +4306,7 @@ function renderAllocationTable(donations) {
     }),
   );
   tbody.querySelectorAll("[data-allocation-delete]").forEach((button) =>
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (getUserRole() === "staff") return;
       const records = getDonations();
       const donation = records.find((item) => item.id === Number(button.dataset.allocationDelete));
@@ -4233,10 +4322,13 @@ function renderAllocationTable(donations) {
         return;
       donation.allocations.splice(index, 1);
       try {
-        saveDonations(records);
+        button.disabled = true;
+        button.textContent = "Saving…";
+        await saveDonations(records);
       } catch (error) {
         console.error("Unable to delete donation allocation.", error);
-        window.alert("Unable to delete this allocation in browser storage.");
+        showSystemStatus(donationSaveError(error), true);
+        renderDashboard();
         return;
       }
       logActivity(
@@ -4248,34 +4340,60 @@ function renderAllocationTable(donations) {
   );
 }
 
-function updateDonationStatus(id, status, rejectionReason = "") {
+function allocatedCents(donation) {
+  return (donation.allocations || []).reduce(
+    (sum, allocation) => sum + Math.round(Number(allocation.amount || 0) * 100),
+    0,
+  );
+}
+
+function allocationEditError(donation, changes) {
+  if (!donation) return "";
+  if (donation.voidRecord) return "This donation has been voided.";
+  if (!donation.allocations?.length) return "";
+  const cents = allocatedCents(donation);
+  const message = `${peso(cents / 100)} is already allocated.`;
+  if (changes.type !== "cash") return `${message} Review the allocations before changing the donation type.`;
+  if (Math.round(changes.amount * 100) < cents) return `${message} Enter an amount that covers these allocations.`;
+  if (["received", "rejected"].includes(changes.status)) return `${message} Review the allocations before changing this status.`;
+  return "";
+}
+
+function remainingAllocationCents(donation) {
+  return Math.max(0, Math.round(Number(donation.amount || 0) * 100) - allocatedCents(donation));
+}
+
+function donationSaveError(error) {
+  return pendingSharedWrites.has(STORAGE_KEY)
+    ? `Saved in this browser only. Use the sync notice before continuing. ${error.message}`
+    : `Could not save this change. ${error.message}`;
+}
+
+async function updateDonationStatus(id, status, rejectionReason = "") {
   if (getUserRole() === "staff" || !DONATION_STATUSES.includes(status)) return;
   const donations = getDonations();
   const donation = donations.find((item) => item.id === id);
   if (!donation) return;
-  donation.status = status;
-  if (status === "rejected") donation.rejectionReason = rejectionReason;
-  try {
-    saveDonations(donations);
-  } catch (storageError) {
-    console.error("Unable to update donation status.", storageError);
-    window.alert("Could not save the donation status in browser storage.");
+  const message = allocationEditError(donation, { ...donation, status });
+  if (message) {
+    window.alert(message);
     renderDashboard();
     return;
   }
-  logActivity(
-    `Updated donation ${donationReference(id)} status to ${status}${status === "rejected" ? `: ${rejectionReason}` : ""}`,
-  );
-  renderDashboard();
-  renderPublicPage();
-}
-
-function remainingAllocationCents(donation) {
-  const allocated = (donation.allocations || []).reduce(
-    (sum, allocation) => sum + Math.round(Number(allocation.amount || 0) * 100),
-    0,
-  );
-  return Math.max(0, Math.round(Number(donation.amount || 0) * 100) - allocated);
+  donation.status = status;
+  donation.rejectionReason = status === "rejected" ? rejectionReason : "";
+  const control = document.querySelector(`[data-donation-status="${id}"]`);
+  if (control) control.disabled = true;
+  showSystemStatus("Saving donation status…");
+  try {
+    await saveDonations(donations);
+    logActivity(`Updated donation ${donationReference(id)} status to ${status}`);
+  } catch (error) {
+    showSystemStatus(donationSaveError(error), true);
+  } finally {
+    renderDashboard();
+    renderPublicPage();
+  }
 }
 
 function openAllocationModal(id) {
@@ -4291,7 +4409,12 @@ function openAllocationModal(id) {
     window.alert("This donation has no unallocated balance remaining.");
     return;
   }
-  document.getElementById("allocationForm").reset();
+  const form = document.getElementById("allocationForm");
+  form.reset();
+  delete form.dataset.awaitingSync;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = false;
+  submit.textContent = "Save Allocation";
   document.getElementById("allocationDonationId").value = String(id);
   document.getElementById("allocationAmount").max = remaining.toFixed(2);
   setText("allocationAmountHint", `Available to allocate: ${peso(remaining)}.`);
@@ -4304,13 +4427,18 @@ function openAllocationModal(id) {
   document.getElementById("allocationModalOverlay").classList.add("active");
 }
 
+let allocationSaving = false;
 function closeAllocationModal() {
+  if (allocationSaving) return;
   document.getElementById("allocationModalOverlay")?.classList.remove("active");
 }
 
-function handleAllocationSubmit(event) {
+async function handleAllocationSubmit(event) {
   event.preventDefault();
   if (getUserRole() === "staff") return;
+  const eventForm = event.currentTarget;
+  const submit = eventForm.querySelector('button[type="submit"]');
+  if (allocationSaving || submit.disabled) return;
   const id = Number(document.getElementById("allocationDonationId").value);
   const purpose = document.getElementById("allocationPurpose").value.trim();
   const amountInput = document.getElementById("allocationAmount");
@@ -4348,13 +4476,21 @@ function handleAllocationSubmit(event) {
   ) {
     donation.status = "allocated";
   }
+  allocationSaving = true;
+  submit.disabled = true;
+  submit.textContent = "Saving…";
   try {
-    saveDonations(donations);
-  } catch (storageError) {
-    error.textContent =
-      "Could not save this allocation in browser storage. Remove unused data and try again.";
+    await saveDonations(donations);
+  } catch (saveError) {
+    error.textContent = donationSaveError(saveError);
     error.style.display = "block";
+    const cached = pendingSharedWrites.has(STORAGE_KEY);
+    eventForm.dataset.awaitingSync = String(cached);
+    submit.disabled = cached;
+    submit.textContent = cached ? "Saved locally" : "Save Allocation";
     return;
+  } finally {
+    allocationSaving = false;
   }
   logActivity(`Allocated ${peso(amount)} from ${donationReference(id)} to ${purpose}`);
   closeAllocationModal();
@@ -4391,22 +4527,14 @@ function openEditModal(id) {
   editingId = id;
   setText("modalTitle", "Edit Donation");
   const donorProfile = getDonationDonorProfile(d);
-  const matchingDonors = getDonors().filter(
-    (donor) =>
-      String(donor.name || "")
-        .trim()
-        .toLocaleLowerCase() ===
-      String(d.donor || "")
-        .trim()
-        .toLocaleLowerCase(),
-  );
+  const matchingDonors = legacyDonorMatches(d, getDonors());
   const legacyDonor = donorProfile || (matchingDonors.length === 1 ? matchingDonors[0] : null);
   const donorSelection =
     d.donorId == null && d.donor === "Anonymous Donor" && d.anonymous === true
       ? "__anonymous__"
       : legacyDonor
         ? String(legacyDonor.id)
-        : "__new__";
+        : matchingDonors.length > 1 ? "" : "__new__";
   document.getElementById("donationDonorSearch").value = "";
   populateDonationDonorOptions(donorSelection);
   document.getElementById("donorName").value = legacyDonor
@@ -4428,6 +4556,7 @@ function openEditModal(id) {
   customUnit.value = knownUnit ? "" : normalizedDonation.unit || "";
   customUnit.hidden = unitSelect.value !== "other";
   document.getElementById("donationCategory").value = d.category || "";
+  populateProjectOptions(d.projectId);
   document.getElementById("donationProject").value = d.projectId ? String(d.projectId) : "";
   document.getElementById("donationDate").value = d.date;
   document.getElementById("donationStatus").value = normalizeDonationStatus(d.status);
@@ -4492,6 +4621,13 @@ async function handleFormSubmit(e) {
     rejectionReason: document.getElementById("rejectionReason").value.trim(),
   };
 
+  const editError = allocationEditError(list.find((item) => item.id === editingId), data);
+  if (editError) {
+    error.textContent = editError;
+    error.style.display = "block";
+    return;
+  }
+
   const donorSelection = document.getElementById("donorSelection").value;
   if (!donorSelection) {
     error.textContent = "Select an existing donor, add a new donor, or choose anonymous.";
@@ -4555,7 +4691,7 @@ async function handleFormSubmit(e) {
       resolveDonationDonor(donorSelection, document.getElementById("donorName").value),
     );
     data.publicRecognition = data.anonymous ? false : data.publicRecognition;
-    targetId = editingId || nextId(list);
+    targetId = editingId || await advanceDonationReference(list, true);
     const existingDonation = list.find((donation) => donation.id === targetId);
     if (editingId && !existingDonation) {
       throw new Error("This donation record no longer exists. Close the form and try again.");
@@ -4565,10 +4701,15 @@ async function handleFormSubmit(e) {
       uploadedProof = await uploadDonationReceipt(proofFile, targetId);
       data.proof = uploadedProof;
     }
-    const savedDonation = { ...existingDonation, id: targetId, ...data };
+    const currentList = getDonations();
+    const current = currentList.find((item) => item.id === targetId);
+    if (JSON.stringify(current) !== JSON.stringify(existingDonation)) {
+      throw new Error("This donation changed while saving. Reopen the form and review the latest record.");
+    }
+    const savedDonation = { ...current, id: targetId, ...data };
     const updatedList = existingDonation
-      ? list.map((donation) => (donation.id === targetId ? savedDonation : donation))
-      : [...list, savedDonation];
+      ? currentList.map((donation) => (donation.id === targetId ? savedDonation : donation))
+      : [...currentList, savedDonation];
     const syncPromise = saveDonations(updatedList);
     editingId = targetId;
     if (proofFile) document.getElementById("donationProof").value = "";
@@ -4633,12 +4774,42 @@ async function handleFormSubmit(e) {
 /* ---------- DELETE ---------- */
 async function deleteDonation(id) {
   if (getUserRole() === "staff") return;
-  if (!confirm("Are you sure you want to delete this donation record?")) return;
-  const donation = getDonations().find((d) => d.id === id);
-  if (!donation) return;
-  const list = getDonations().filter((d) => d.id !== id);
+  const records = getDonations();
+  const donation = records.find((item) => item.id === id);
+  if (!donation || donation.voidRecord) return;
+  const reference = donationReference(id);
+  const count = donation.allocations?.length || 0;
+  const total = peso(allocatedCents(donation) / 100);
+  if (count) {
+    const reason = window.prompt(`Void ${reference}? Its ${count} allocation(s) totaling ${total} will be removed from active totals and kept in its history. Enter a reason:`);
+    if (!reason?.trim()) return;
+    donation.voidRecord = {
+      reason: reason.trim(),
+      date: new Date().toISOString(),
+      by: sessionStorage.getItem(USER_KEY) || "Admin",
+      previousStatus: donation.status,
+      allocations: donation.allocations,
+    };
+    donation.allocations = [];
+    donation.status = "rejected";
+    donation.rejectionReason = reason.trim();
+    try {
+      await saveDonations(records);
+      logActivity(`Voided ${reference} (${count} allocations, ${total}): ${reason.trim()}`);
+    } catch (error) {
+      showSystemStatus(donationSaveError(error), true);
+    }
+    renderDashboard();
+    renderPublicPage();
+    return;
+  }
+  if (!window.confirm(`Delete ${reference}? It has 0 allocations totaling ${total}.`)) return;
   try {
-    await saveDonations(list);
+    await advanceDonationReference(records, false);
+    const latest = getDonations();
+    if (JSON.stringify(latest.find((item) => item.id === id)) !== JSON.stringify(donation))
+      throw new Error("The donation changed. Review the latest record before deleting.");
+    await saveDonations(latest.filter((item) => item.id !== id));
   } catch (error) {
     console.error("Unable to delete donation record.", error);
     showSystemStatus(`The donation record could not be synced as deleted: ${error.message}`, true);
@@ -4788,25 +4959,12 @@ function renderDonorContributions() {
   const donorProfiles = getDonors();
   const contributions = new Map();
   getDonations().forEach((donation) => {
-    const profile = donorProfiles.find((donor) =>
-      donation.donorId != null
-        ? String(donor.id) === String(donation.donorId)
-        : String(donor.name || "")
-            .trim()
-            .toLocaleLowerCase() ===
-          String(donation.donor || "")
-            .trim()
-            .toLocaleLowerCase(),
-    );
+    const matches = legacyDonorMatches(donation, donorProfiles);
+    const profile = donation.donorId != null
+      ? donorProfiles.find((donor) => String(donor.id) === String(donation.donorId))
+      : matches.length === 1 ? matches[0] : null;
     const name = profile?.name || String(donation.donor || "").trim() || "Anonymous Donor";
-    const key =
-      donation.donorId != null
-        ? `id:${donation.donorId}`
-        : name === "Anonymous Donor"
-          ? `anonymous:${donation.id}`
-          : `name:${String(donation.donor || "")
-              .trim()
-              .toLocaleLowerCase()}`;
+    const key = profile ? `id:${profile.id}` : `unlinked:${donation.id}`;
     const organization = String(profile?.organization || "").toLowerCase();
     if (
       searchValue &&
@@ -4846,7 +5004,7 @@ function renderDonorContributions() {
             <td>${donations.length}</td>
             <td>${escapeHtml(contribution)}</td>
             <td>${latest.date ? formatDate(latest.date) : "—"}</td>
-            <td><span class="badge badge-${statusClass}">${escapeHtml(status === "received" ? "Pending" : capitalize(status))}</span></td>
+            <td><span class="badge badge-${statusClass}">${escapeHtml(status === "received" ? "Pending" : donationStatusLabel(latest))}</span></td>
         </tr>`;
       })
       .join("") ||
@@ -4944,26 +5102,30 @@ function showDonorProfile(donorId) {
   const profileCard = document.getElementById("donorProfileCard");
   if (!donor || !profileCard) return;
 
-  const donations = getDonations()
-    .filter((item) =>
-      item.donorId != null
-        ? String(item.donorId) === String(donor.id)
-        : String(item.donor || "")
-            .trim()
-            .toLocaleLowerCase() === donor.name.trim().toLocaleLowerCase(),
-    )
+  const donors = getDonors();
+  const records = getDonations();
+  const donations = records.filter((item) => {
+    if (item.donorId != null) return String(item.donorId) === String(donor.id);
+    const matches = legacyDonorMatches(item, donors);
+    return matches.length === 1 && matches[0].id === donor.id;
+  })
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   const totalContribution = donations
-    .filter((item) => item.type === "cash")
+    .filter((item) => item.type === "cash" && !item.voidRecord &&
+      ["verified", "allocated", "distributed", "completed"].includes(normalizeDonationStatus(item.status)))
     .reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const donationHistory = donations
     .map((item) => {
       const contribution =
         item.type === "cash" ? peso(item.amount) : escapeHtml(formatInKindDonation(item));
-      return `<li><strong>${escapeHtml(donationReference(item.id))} — ${escapeHtml(capitalize(normalizeDonationStatus(item.status)))}</strong><span>${contribution}</span><small>${escapeHtml(item.category || "General donation")} · ${formatDate(item.date)}</small></li>`;
+      return `<li><strong>${escapeHtml(donationReference(item.id))} — ${escapeHtml(donationStatusLabel(item))}</strong><span>${contribution}</span><small>${escapeHtml(item.category || "General donation")} · ${formatDate(item.date)}</small></li>`;
     })
     .join("");
 
+  const needsReview = getUserRole() === "admin" ? records.filter((item) => {
+    const matches = legacyDonorMatches(item, donors);
+    return matches.length > 1 && matches.some((match) => match.id === donor.id);
+  }) : [];
   profileCard.innerHTML = `
         <div class="profile-row"><strong>Name</strong><span>${escapeHtml(donor.name)}</span></div>
         <div class="profile-row"><strong>Type</strong><span>${escapeHtml(donor.type)}</span></div>
@@ -4971,11 +5133,34 @@ function showDonorProfile(donorId) {
         <div class="profile-row"><strong>Email</strong><span>${escapeHtml(donor.email || "—")}</span></div>
         <div class="profile-row"><strong>Organization</strong><span>${escapeHtml(donor.organization || "—")}</span></div>
         <div class="profile-row"><strong>Status</strong><span><span class="badge-${donor.status === "active" ? "active" : "inactive"}">${capitalize(donor.status || "active")}</span></span></div>
-        <div class="profile-row"><strong>Cash Given</strong><span>${peso(totalContribution)}</span></div>
+        <div class="profile-row"><strong>Verified Cash Given</strong><span>${peso(totalContribution)}</span></div>
         <div class="profile-row"><strong>Donation Count</strong><span>${donations.length}</span></div>
         <h3 class="history-heading">Donation History</h3>
         ${donationHistory ? `<ul class="history-list">${donationHistory}</ul>` : '<p class="muted-text">No donations recorded for this donor yet.</p>'}
+        ${needsReview.length ? `<h3 class="history-heading">Confirm donor identity</h3><p>These records match more than one donor. Link a record only after checking its details.</p><ul class="history-list">${needsReview.map((item) => `<li><strong>${escapeHtml(donationReference(item.id))}</strong><span>${item.type === "cash" ? peso(item.amount) : escapeHtml(formatInKindDonation(item))} · ${formatDate(item.date)}</span><button type="button" class="btn btn-outline btn-xs" data-link-donation="${Number(item.id)}">Link to profile #${escapeHtml(donor.id)}</button></li>`).join("")}</ul>` : ""}
     `;
+  profileCard.querySelectorAll("[data-link-donation]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (getUserRole() !== "admin") return;
+      const latest = getDonations();
+      const item = latest.find((record) => Number(record.id) === Number(button.dataset.linkDonation));
+      if (!item || !legacyDonorMatches(item, getDonors()).some((match) => match.id === donor.id)) {
+        showDonorProfile(donor.id);
+        return;
+      }
+      if (!window.confirm(`Link ${donationReference(item.id)} to ${donor.name} (profile #${donor.id})?`)) return;
+      button.disabled = true;
+      item.donorId = donor.id;
+      try {
+        await saveConfirmedList(STORAGE_KEY, latest);
+        logActivity(`Linked ${donationReference(item.id)} to donor profile #${donor.id}`);
+        renderDonorContributions();
+      } catch (error) {
+        window.alert(error.message);
+      }
+      showDonorProfile(donor.id);
+    });
+  });
 }
 
 function syncDonorFromDonation(donation) {
@@ -5082,14 +5267,17 @@ function showBeneficiaryProfile(id) {
   const history = beneficiary.assistance
     .map((item, index) => ({ ...item, historyIndex: index }))
     .sort((a, b) => b.date.localeCompare(a.date));
+  const planned = getDistributions().filter((item) =>
+    Number(item.beneficiaryId) === Number(id) && String(item.status).toLowerCase() === "planned");
   profile.innerHTML = `
         <div class="profile-row"><strong>Name</strong><span>${escapeHtml(beneficiary.name)}</span></div>
         <div class="profile-row"><strong>Type</strong><span>${escapeHtml(beneficiary.type)}</span></div>
         <div class="profile-row"><strong>Contact</strong><span>${escapeHtml(beneficiary.contact || "—")}</span></div>
         <div class="profile-row"><strong>Location</strong><span>${escapeHtml(beneficiary.location || "—")}</span></div>
         <div class="profile-row"><strong>Notes</strong><span>${escapeHtml(beneficiary.notes || "—")}</span></div>
+        ${planned.length ? `<h3 class="history-heading">Planned assistance</h3><ul class="history-list">${planned.map((item) => `<li><strong>${escapeHtml(item.itemAmount)}</strong><span>${escapeHtml(item.quantity || "")}</span><small>Pending delivery · ${formatDate(item.date)}</small></li>`).join("")}</ul>` : ""}
         <h3 class="history-heading">Assistance History</h3>
-        ${history.length ? `<ul class="history-list">${history.map((item) => `<li><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.value || "—")}</span><small>${formatDate(item.date)}</small>${getUserRole() === "staff" ? "" : `<div class="action-group"><button class="btn btn-outline btn-xs" type="button" data-assistance-edit="${item.historyIndex}" data-beneficiary-id="${escapeHtml(id)}">Edit</button><button class="btn btn-danger btn-xs" type="button" data-assistance-delete="${item.historyIndex}" data-beneficiary-id="${escapeHtml(id)}">Delete</button></div>`}</li>`).join("")}</ul>` : '<p class="muted-text">No assistance recorded yet.</p>'}
+        ${history.length ? `<ul class="history-list">${history.map((item) => `<li><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.value || "—")}</span><small>${formatDate(item.date)} ${escapeHtml(item.status || "")}</small>${item.distributionId != null || getUserRole() === "staff" ? "" : `<div class="action-group"><button class="btn btn-outline btn-xs" type="button" data-assistance-edit="${item.historyIndex}" data-beneficiary-id="${escapeHtml(id)}">Edit</button><button class="btn btn-danger btn-xs" type="button" data-assistance-delete="${item.historyIndex}" data-beneficiary-id="${escapeHtml(id)}">Delete</button></div>`}</li>`).join("")}</ul>` : '<p class="muted-text">No assistance recorded yet.</p>'}
     `;
   profile.querySelectorAll("[data-assistance-edit]").forEach((button) =>
     button.addEventListener("click", () => {
@@ -5271,10 +5459,14 @@ function handleAssistanceSubmit(event) {
 }
 
 /* ---------- PROJECT / ACTIVITY MANAGEMENT ---------- */
-function populateProjectOptions() {
+function selectableProjects(currentId) {
+  return getProjects().filter((project) => project.status !== "Archived" || String(project.id) === String(currentId));
+}
+
+function populateProjectOptions(currentDonationProject) {
   document.querySelectorAll("[data-project-select]").forEach((select) => {
     const selected = select.value;
-    const projects = getProjects();
+    const projects = selectableProjects(select.id === "donationProject" ? currentDonationProject : null);
     select.innerHTML =
       `<option value="">${escapeHtml(select.dataset.placeholder || "Select project")}</option>` +
       projects
@@ -5316,11 +5508,13 @@ function renderProjectTable() {
         const distributionCount = distributions.filter(
           (item) => Number(item.projectId) === project.id,
         ).length;
+        const linked = projectDonations.length || distributionCount ||
+          expenses.some((item) => Number(item.projectId) === project.id) || project.donationIds?.length;
         return `<tr>
             <td><strong>${escapeHtml(project.name)}</strong><div class="muted-text">${escapeHtml(project.description || "")}</div></td>
             <td>${peso(project.budget)}</td><td>${peso(donated)}</td><td><strong>${peso(verifiedExpenses)} verified</strong><span class="muted-text">${peso(pendingExpenses)} pending</span></td><td>${beneficiaries}</td><td>${distributionCount}</td>
             <td><span class="badge ${project.status === "Active" ? "badge-success" : "badge-pending"}">${escapeHtml(project.status)}</span></td>
-            <td>${getUserRole() === "staff" ? "View only" : `<div class="action-group"><button class="btn btn-outline btn-xs" data-project-toggle="${escapeHtml(project.id)}">${project.status === "Active" ? "Pause" : "Activate"}</button><button class="btn btn-outline btn-xs" data-project-edit="${escapeHtml(project.id)}">Edit</button><button class="btn btn-danger btn-xs" data-project-delete="${escapeHtml(project.id)}">Delete</button></div>`}</td>
+            <td>${getUserRole() === "staff" ? "View only" : `<div class="action-group"><button class="btn btn-outline btn-xs" data-project-toggle="${escapeHtml(project.id)}">${project.status === "Active" ? "Pause" : "Activate"}</button><button class="btn btn-outline btn-xs" data-project-edit="${escapeHtml(project.id)}">Edit</button><button class="btn btn-outline btn-xs" data-project-archive="${escapeHtml(project.id)}" ${project.status === "Archived" ? "disabled" : ""}>${linked || project.status === "Archived" ? "Archive" : "Delete"}</button></div>`}</td>
         </tr>`;
       })
       .join("") ||
@@ -5381,49 +5575,26 @@ function renderProjectTable() {
       renderAdminOverview();
     }),
   );
-  tbody.querySelectorAll("[data-project-delete]").forEach((button) =>
-    button.addEventListener("click", () => {
+  tbody.querySelectorAll("[data-project-archive]").forEach((button) =>
+    button.addEventListener("click", async () => {
       if (getUserRole() === "staff") return;
-      const list = getProjects();
-      const project = list.find((item) => item.id === Number(button.dataset.projectDelete));
-      if (
-        !project ||
-        !window.confirm(
-          `Delete project ${project.name}? Linked records will keep their history without a project association.`,
-        )
-      )
-        return;
-      const distributions = getDistributions();
-      const expenses = getExpenses();
-      const donations = getDonations();
-      distributions.forEach((item) => {
-        if (Number(item.projectId) === project.id) item.projectId = null;
-      });
-      expenses.forEach((item) => {
-        if (Number(item.projectId) === project.id) item.projectId = null;
-      });
-      donations.forEach((item) => {
-        if (Number(item.projectId) === project.id) item.projectId = null;
-      });
+      const projects = getProjects();
+      const project = projects.find((item) => item.id === Number(button.dataset.projectArchive));
+      if (!project || project.status === "Archived") return;
+      const linked = project.donationIds?.length || [getDonations(), getDistributions(), getExpenses()]
+        .some((records) => records.some((item) => Number(item.projectId) === project.id));
+      if (!window.confirm(linked ? `Archive ${project.name}? Existing records will keep their project link.`
+        : `Delete ${project.name}? It has no linked transactions.`)) return;
+      button.disabled = true;
+      button.textContent = "Saving…";
+      if (linked) project.status = "Archived";
       try {
-        saveStoredList(DISTRIBUTION_KEY, distributions);
-        saveStoredList(EXPENSE_KEY, expenses);
-        saveDonations(donations);
-        saveStoredList(
-          PROJECT_KEY,
-          list.filter((item) => item.id !== project.id),
-        );
+        await saveConfirmedList(PROJECT_KEY, linked ? projects : projects.filter((item) => item.id !== project.id));
+        logActivity(`${linked ? "Archived" : "Deleted"} project: ${project.name}`);
       } catch (error) {
-        console.error("Unable to delete project and unlink related records.", error);
-        window.alert(
-          "Unable to delete this project completely. Please check browser storage and try again.",
-        );
-        return;
+        window.alert(error.message);
       }
-      logActivity(`Deleted project: ${project.name}`);
       renderProjectTable();
-      renderDistributionTable();
-      renderExpenseTable();
       populateProjectOptions();
       renderAdminOverview();
     }),
@@ -5498,17 +5669,17 @@ function renderDistributionTable() {
       })
       .join("") || '<tr><td colspan="8" class="empty-table">No distributions recorded.</td></tr>';
   tbody.querySelectorAll("[data-distribution-status]").forEach((select) =>
-    select.addEventListener("change", () => {
+    select.addEventListener("change", async () => {
       if (getUserRole() === "staff") return;
       const list = getDistributions();
       const item = list.find((record) => record.id === Number(select.dataset.distributionStatus));
       if (!item || !DISTRIBUTION_STATUSES.includes(select.value)) return;
       item.status = select.value;
       try {
-        saveStoredList(DISTRIBUTION_KEY, list);
+        await saveDistributionRecords(list);
       } catch (error) {
         console.error("Unable to update distribution status.", error);
-        window.alert("Unable to save this distribution status in browser storage.");
+        window.alert(error.message);
         renderDistributionTable();
         return;
       }
@@ -5520,7 +5691,7 @@ function renderDistributionTable() {
     }),
   );
   tbody.querySelectorAll("[data-distribution-edit]").forEach((button) =>
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (getUserRole() === "staff") return;
       const records = getDistributions();
       const item = records.find((record) => record.id === Number(button.dataset.distributionEdit));
@@ -5532,7 +5703,7 @@ function renderDistributionTable() {
         { key: "date", label: "Date (YYYY-MM-DD)", type: "date", required: true },
       ]);
       if (!updated) return;
-      const projectId = promptRelatedRecordId("Project ID", item.projectId, getProjects(), true);
+      const projectId = promptRelatedRecordId("Project ID", item.projectId, selectableProjects(item.projectId), true);
       if (projectId === undefined) return;
       const beneficiaryId = promptRelatedRecordId(
         "Beneficiary ID",
@@ -5553,55 +5724,12 @@ function renderDistributionTable() {
         return;
       }
       updated.confirmed = confirmed.trim().toLowerCase() === "yes";
-      const beneficiaries = getBeneficiaries();
-      const previousRecipient = beneficiaries.find(
-        (record) => Number(record.id) === Number(item.beneficiaryId),
-      );
-      const recipient = beneficiaries.find(
-        (record) => Number(record.id) === Number(updated.beneficiaryId),
-      );
-      const findHistoryIndex = (target) => {
-        if (!target) return -1;
-        let index = target.assistance.findIndex((entry) => entry.distributionId === item.id);
-        if (index < 0)
-          index = target.assistance.findIndex(
-            (entry) =>
-              entry.date === item.date &&
-              entry.description === item.itemAmount &&
-              entry.value === (item.quantity || item.itemAmount),
-          );
-        return index;
-      };
-      if (previousRecipient && previousRecipient.id !== recipient?.id) {
-        const previousHistoryIndex = findHistoryIndex(previousRecipient);
-        if (previousHistoryIndex >= 0) previousRecipient.assistance.splice(previousHistoryIndex, 1);
-      }
-      if (recipient) {
-        let historyIndex = findHistoryIndex(recipient);
-        if (historyIndex < 0) {
-          recipient.assistance.push({
-            distributionId: item.id,
-            date: updated.date,
-            description: updated.itemAmount,
-            value: updated.quantity || updated.itemAmount,
-          });
-        } else {
-          const history = recipient.assistance[historyIndex];
-          Object.assign(history, {
-            distributionId: item.id,
-            date: updated.date,
-            description: updated.itemAmount,
-            value: updated.quantity || updated.itemAmount,
-          });
-        }
-      }
       records[records.indexOf(item)] = updated;
       try {
-        saveStoredList(DISTRIBUTION_KEY, records);
-        saveBeneficiaries(beneficiaries);
+        await saveDistributionRecords(records);
       } catch (error) {
         console.error("Unable to update distribution.", error);
-        window.alert("Unable to save this distribution in browser storage.");
+        window.alert(error.message);
         return;
       }
       logActivity(`Updated distribution DST-${escapeHtml(String(item.id).padStart(4, "0"))}`);
@@ -5612,7 +5740,7 @@ function renderDistributionTable() {
     }),
   );
   tbody.querySelectorAll("[data-distribution-delete]").forEach((button) =>
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (getUserRole() === "staff") return;
       const records = getDistributions();
       const item = records.find(
@@ -5625,32 +5753,13 @@ function renderDistributionTable() {
         )
       )
         return;
-      const beneficiaries = getBeneficiaries();
-      const recipient = beneficiaries.find(
-        (record) => Number(record.id) === Number(item.beneficiaryId),
-      );
-      const historyIndex = recipient
-        ? recipient.assistance.findIndex((entry) => entry.distributionId === item.id)
-        : -1;
-      if (recipient && historyIndex >= 0) recipient.assistance.splice(historyIndex, 1);
-      else if (recipient) {
-        const legacyIndex = recipient.assistance.findIndex(
-          (entry) =>
-            entry.date === item.date &&
-            entry.description === item.itemAmount &&
-            entry.value === (item.quantity || item.itemAmount),
-        );
-        if (legacyIndex >= 0) recipient.assistance.splice(legacyIndex, 1);
-      }
       try {
-        saveStoredList(
-          DISTRIBUTION_KEY,
+        await saveDistributionRecords(
           records.filter((record) => record.id !== item.id),
         );
-        saveBeneficiaries(beneficiaries);
       } catch (error) {
         console.error("Unable to delete distribution.", error);
-        window.alert("Unable to delete this distribution in browser storage.");
+        window.alert(error.message);
         return;
       }
       logActivity(`Deleted distribution DST-${escapeHtml(String(item.id).padStart(4, "0"))}`);
@@ -5663,14 +5772,14 @@ function renderDistributionTable() {
   setText("distributionRecordCount", distributions.length);
 }
 
-function handleDistributionSubmit(event) {
+async function handleDistributionSubmit(event) {
   event.preventDefault();
   if (getUserRole() === "staff") return;
   const projectId = Number(document.getElementById("distributionProject").value);
   const beneficiaryId = Number(document.getElementById("distributionBeneficiary").value);
   const project = getProjects().find((item) => item.id === projectId);
   const beneficiary = getBeneficiaries().find((item) => item.id === beneficiaryId);
-  if (!project || !beneficiary) return;
+  if (!project || project.status === "Archived" || !beneficiary) return;
   const list = getDistributions();
   const record = {
     id: nextId(list),
@@ -5685,21 +5794,17 @@ function handleDistributionSubmit(event) {
     status: document.getElementById("distributionStatus").value,
   };
   if (!record.itemAmount) return;
+  const submit = event.currentTarget.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  submit.disabled = true;
   list.push(record);
-  const beneficiaries = getBeneficiaries();
-  const recipient = beneficiaries.find((item) => item.id === beneficiaryId);
-  recipient.assistance.push({
-    distributionId: record.id,
-    date: record.date,
-    description: record.itemAmount,
-    value: record.quantity || record.itemAmount,
-  });
   try {
-    saveStoredList(DISTRIBUTION_KEY, list);
-    saveBeneficiaries(beneficiaries);
+    await saveDistributionRecords(list);
   } catch (error) {
-    window.alert("Unable to save this distribution in browser storage.");
+    window.alert(error.message);
     return;
+  } finally {
+    submit.disabled = false;
   }
   logActivity(
     `Recorded distribution DST-${String(record.id).padStart(4, "0")} to ${beneficiary.name}`,
@@ -5860,19 +5965,22 @@ function renderExpenseTable() {
     }),
   );
   tbody.querySelectorAll("[data-expense-verify]").forEach((button) =>
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (getUserRole() === "staff") return;
       const records = getExpenses();
       const expense = records.find(
         (item) => Number(item.id) === Number(button.dataset.expenseVerify),
       );
       if (!expense) return;
+      button.disabled = true;
+      button.textContent = "Saving…";
       expense.verified = expense.verified !== true;
       try {
-        saveStoredList(EXPENSE_KEY, records);
+        await saveConfirmedList(EXPENSE_KEY, records);
       } catch (error) {
         console.error("Unable to update expense verification.", error);
-        window.alert("Unable to save the expense verification status in browser storage.");
+        window.alert(`Verification could not be confirmed. ${error.message}`);
+        renderExpenseTable();
         return;
       }
       logActivity(`${expense.verified ? "Verified" : "Reopened"} expense: ${expense.description}`);
@@ -5901,7 +6009,7 @@ function renderExpenseTable() {
         if (updated) window.alert("Expense amount must be greater than zero.");
         return;
       }
-      const projectId = promptRelatedRecordId("Project ID", expense.projectId, getProjects(), true);
+      const projectId = promptRelatedRecordId("Project ID", expense.projectId, selectableProjects(expense.projectId), true);
       if (projectId === undefined) return;
       updated.projectId = projectId;
       updated.verified = false;
@@ -6099,10 +6207,12 @@ function buildReportData(type, from, to) {
           record.quantity ?? "",
           record.unit || "",
           record.date,
-          normalizeDonationStatus(record.status),
+          donationStatusLabel(record),
           "",
           "",
-          record.type === "in-kind" ? formatInKindDonation(record) : "",
+          record.voidRecord
+            ? `Voided on ${record.voidRecord.date || ""} · ${record.voidRecord.reason || ""}`
+            : record.type === "in-kind" ? formatInKindDonation(record) : "",
         ]),
       ...donors
         .filter((record) => !record.lastDonation || inRange(record.lastDonation))
@@ -6235,6 +6345,8 @@ function buildReportData(type, from, to) {
         "Purpose",
         "Project",
         "Status",
+        "Void date",
+        "Void reason",
       ],
       rows: donations
         .filter((record) => inRange(record.date))
@@ -6249,7 +6361,9 @@ function buildReportData(type, from, to) {
           record.date,
           record.category,
           projectName(record.projectId),
-          normalizeDonationStatus(record.status),
+          donationStatusLabel(record),
+          record.voidRecord?.date || "",
+          record.voidRecord?.reason || "",
         ]),
     };
   }
@@ -6313,7 +6427,7 @@ function buildReportData(type, from, to) {
           record.quantity ?? "",
           record.unit || "",
           record.date,
-          normalizeDonationStatus(record.status),
+          donationStatusLabel(record),
         ]),
     };
   }
@@ -6655,6 +6769,38 @@ function renderActivityLog() {
 }
 
 /* ---------- LOGIN ---------- */
+function passkeyError(error) {
+  if (error.code === "passkey_disabled") return "Passkeys are not enabled for this site yet.";
+  if (error.name === "SecurityError") return "Open the KBK site on the domain where this passkey was registered, or sign in with your password.";
+  if (error.name === "NotAllowedError") return "The device prompt was cancelled or timed out.";
+  return error.message || "The device could not complete the passkey request.";
+}
+
+function checkPasskeySupport(method) {
+  if (!window.isSecureContext || !window.PublicKeyCredential)
+    throw new Error("Passkeys need a supported browser on HTTPS. You can still use your password.");
+  if (typeof supabaseClient?.auth?.[method] !== "function")
+    throw new Error("Passkeys are unavailable on this site. You can still use your password.");
+}
+
+async function registerAdminPasskey(event) {
+  const button = event.currentTarget;
+  const status = document.getElementById("passkeyStatus");
+  if (button.disabled || !supabaseUser || getUserRole() !== "admin") return;
+  button.disabled = true;
+  try {
+    checkPasskeySupport("registerPasskey");
+    status.textContent = "Follow the prompt on your device.";
+    const { error } = await supabaseClient.auth.registerPasskey();
+    if (error) throw error;
+    status.textContent = "Passkey added. Choose Sign in with a passkey on your next visit.";
+  } catch (error) {
+    status.textContent = passkeyError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function handleLogin(e) {
   e.preventDefault();
   const usernameInput = document.getElementById("username");
@@ -6671,13 +6817,20 @@ async function handleLogin(e) {
   }
 
   const submit = document.getElementById("loginSubmit");
-  const originalSubmitText = submit.textContent;
+  const passkey = document.getElementById("passkeyLogin");
+  const usePasskey = e.currentTarget === passkey;
+  if (submit.disabled) return;
+  passkey.disabled = true;
+  const originalSubmitText = submit.innerHTML;
   submit.disabled = true;
   submit.setAttribute("aria-busy", "true");
   submit.textContent = "Signing in…";
   try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
-    if (error) throw new Error(error.message);
+    if (usePasskey) checkPasskeySupport("signInWithPasskey");
+    const { data, error } = usePasskey
+      ? await supabaseClient.auth.signInWithPasskey()
+      : await supabaseClient.auth.signInWithPassword({ email, password: pass });
+    if (error) throw error;
     const { data: profile, error: profileError } = await supabaseClient
       .from("kbk_profiles")
       .select("username,role,active")
@@ -6696,13 +6849,14 @@ async function handleLogin(e) {
   } catch (error) {
     console.error("KBK sign-in failed.", error);
     passwordInput.value = "";
-    errorMessage.textContent = error.message;
+    errorMessage.textContent = usePasskey ? passkeyError(error) : error.message;
     errorMessage.style.display = "block";
-    passwordInput.focus();
+    if (!usePasskey) passwordInput.focus();
   } finally {
     submit.disabled = false;
+    passkey.disabled = false;
     submit.removeAttribute("aria-busy");
-    submit.textContent = originalSubmitText;
+    submit.innerHTML = originalSubmitText;
   }
 }
 
@@ -6731,7 +6885,10 @@ function initializeLoginPage() {
 
   const form = document.getElementById("loginForm");
   const errorMessage = document.getElementById("loginError");
+  document.getElementById("loginSubmit").disabled = false;
+  document.getElementById("passkeyLogin").disabled = false;
   form?.addEventListener("submit", handleLogin);
+  document.getElementById("passkeyLogin")?.addEventListener("click", handleLogin);
   document.getElementById("togglePassword")?.addEventListener("click", toggleLoginPassword);
   form?.querySelectorAll("input").forEach((input) =>
     input.addEventListener("input", () => {
@@ -6953,6 +7110,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       card.addEventListener("click", () => selectCategory(card.dataset.category));
     });
   }
+  initializeIdScan();
+  document.getElementById("publicAssistanceForm")?.addEventListener("submit", handlePublicAssistanceSubmit);
   initializeDashboardClocks();
   initializeHomeClock();
   if (page === "dashboard") initializeSidebarScrollPersistence();
@@ -6993,9 +7152,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderPublicPage();
     });
     document
-      .getElementById("publicAssistanceForm")
-      ?.addEventListener("submit", handlePublicAssistanceSubmit);
-    document
       .getElementById("publicFeedbackForm")
       ?.addEventListener("submit", handlePublicFeedbackSubmit);
     void initializePublicSubmissionProtection();
@@ -7008,6 +7164,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     if (!requireAuth()) return;
+    document.getElementById("registerPasskey")?.addEventListener("click", registerAdminPasskey);
     const role = getUserRole();
     const section = document.body.dataset.section || "Dashboard";
     const pageHeadingIcons = {

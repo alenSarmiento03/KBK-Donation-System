@@ -74,6 +74,18 @@
           the <a href="privacy.html">Privacy Notice</a>.
         </p>
         <form id="publicAssistanceForm" class="public-request-form">
+          <div class="form-group">
+            <label for="representativeName">Representative’s full name</label>
+            <input id="representativeName" class="form-control" type="text" autocomplete="name" maxlength="120" required />
+            <details>
+              <summary>Scan a name from an ID (optional)</summary>
+              <p>The photo is read on this device. Review the name before sending your request.</p>
+              <label for="representativeIdPhoto">Choose an ID photo (JPEG, PNG or WebP, up to 30 MB)</label>
+              <input id="representativeIdPhoto" type="file" accept="image/jpeg,image/png,image/webp" />
+              <p id="idScanStatus" role="status"></p>
+              <button type="button" class="btn btn-outline" id="applyScannedName" hidden>Use scanned name</button>
+            </details>
+          </div>
           <div class="form-row">
             <div class="form-group">
               <label for="requestName">LGU office or department</label

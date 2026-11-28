@@ -1,3 +1,11 @@
+[auth.passkey]
+enabled = true
+
+[auth.webauthn]
+rp_display_name = "KBK Community"
+rp_id = "kbkdonationsystem.vercel.app"
+rp_origins = ["https://kbkdonationsystem.vercel.app"]
+
 [functions.notify-inbox]
 verify_jwt = false
 
