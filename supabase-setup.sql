@@ -103,7 +103,6 @@ declare
     projects jsonb;
     beneficiaries jsonb;
     distributions jsonb;
-    expenses jsonb;
     inventory jsonb;
     public_donor_count integer;
     public_beneficiary_count integer;
@@ -112,7 +111,6 @@ begin
     select data into projects from public.kbk_app_data where data_key = 'kbk_projects';
     select data into beneficiaries from public.kbk_app_data where data_key = 'kbk_beneficiaries';
     select data into distributions from public.kbk_app_data where data_key = 'kbk_distributions';
-    select data into expenses from public.kbk_app_data where data_key = 'kbk_expenses';
     select data into inventory from public.kbk_app_data where data_key = 'kbk_inventory';
 
     select count(distinct lower(trim(d ->> 'donor'))) into public_donor_count
@@ -193,8 +191,12 @@ begin
                 'id', d -> 'id',
                 'projectId', d -> 'projectId',
                 'category', d -> 'category',
-                'itemAmount', d -> 'itemAmount',
-                'quantity', d -> 'quantity',
+                'kind', case when d ->> 'kind' in ('cash', 'in-kind') then d ->> 'kind' else null end,
+                'cashAmount', case when jsonb_typeof(d -> 'cashAmount') = 'number' then d -> 'cashAmount' else 'null'::jsonb end,
+                'itemQuantity', case when jsonb_typeof(d -> 'itemQuantity') = 'number' then d -> 'itemQuantity' else 'null'::jsonb end,
+                'itemName', case when d ->> 'kind' = 'in-kind' then d ->> 'itemName' else null end,
+                'itemUnit', case when d ->> 'kind' = 'in-kind' then d ->> 'itemUnit' else null end,
+                'quantity', case when coalesce(d ->> 'quantity', '') ~* '^\s*[0-9]+([.,][0-9]+)?\s*(pack|packs|set|sets|kit|kits|box|boxes|piece|pieces|pc|pcs|bag|bags|meal|meals|item|items|unit|units|bottle|bottles)?\s*$' then d ->> 'quantity' else null end,
                 'date', d -> 'date',
                 'confirmed', d -> 'confirmed',
                 'status', d -> 'status'
@@ -202,17 +204,7 @@ begin
             from jsonb_array_elements(coalesce(distributions, '[]'::jsonb)) d
             where lower(coalesce(d ->> 'status', '')) in ('distributed', 'completed')
         ), '[]'::jsonb),
-        'kbk_expenses',
-        coalesce((
-            select jsonb_agg(jsonb_build_object(
-                'projectId', e -> 'projectId',
-                'amount', e -> 'amount',
-                'verified', true,
-                'date', e ->> 'date'
-            ))
-            from jsonb_array_elements(coalesce(expenses, '[]'::jsonb)) e
-            where coalesce((e ->> 'verified')::boolean, false)
-        ), '[]'::jsonb),
+        'kbk_expenses', '[]'::jsonb,
         'kbk_inventory',
         coalesce((
             select jsonb_agg(jsonb_build_object(

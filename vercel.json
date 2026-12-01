@@ -1,20 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/verify-donation.py": {
+      "includeFiles": "verification_models/**",
+      "excludeFiles": "{photo.png/**,html/**,css/**,javascript/**,tests/**,test-images/**,tmp/**,output/**}"
+    }
+  },
   "rewrites": [
     { "source": "/", "destination": "/html/index.html" },
     { "source": "/:page.html", "destination": "/html/:page.html" }
-  ],
-  "redirects": [
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "^kbkdonationsystem-.*-kbk-donation-system\\.vercel\\.app$"
-        }
-      ],
-      "destination": "https://kbkdonationsystem.vercel.app/:path*",
-      "permanent": false
-    }
   ]
 }

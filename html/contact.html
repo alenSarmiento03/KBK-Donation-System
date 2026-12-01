@@ -11,6 +11,11 @@
     <meta property="og:title" content="Contact / Feedback — KBK" />
     <meta property="og:description" content="Contact KBK with questions or feedback." />
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image:alt" content="Green KBK Community Care logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="public" class="public-editorial-page page-contact">
     <nav class="navbar">
@@ -114,7 +119,7 @@
             administrators can read it. For a direct email instead, choose Open Gmail to email KBK
             above.
           </p>
-          <form id="publicFeedbackForm" class="public-request-form">
+          <form id="publicFeedbackForm" class="public-request-form" novalidate>
             <div class="form-row">
               <div class="form-group">
                 <label for="feedbackName">Name <span class="field-optional">(optional)</span></label
@@ -141,25 +146,18 @@
             </div>
             <div class="form-group">
               <label for="feedbackSubject">Subject</label
-              ><input
-                class="form-control"
-                id="feedbackSubject"
-                type="text"
-                list="feedbackSubjectOptions"
-                maxlength="160"
-                placeholder="Choose a subject or type your own"
-                required
-              /><datalist id="feedbackSubjectOptions">
-                <option value="Donation question"></option>
-                <option value="Donation tracking"></option>
-                <option value="Cash or in-kind donation"></option>
-                <option value="Request assistance"></option>
-                <option value="Community program or partnership"></option>
-                <option value="Website issue"></option>
-                <option value="Privacy or personal data"></option>
-                <option value="Feedback or suggestion"></option>
-                <option value="Other"></option>
-              </datalist>
+              ><select class="form-control" id="feedbackSubject" required>
+                <option value="">Select a subject</option>
+                <option>Donation question</option><option>Donation tracking</option>
+                <option>Cash or in-kind donation</option><option>Request assistance</option>
+                <option>Community program or partnership</option><option>Website issue</option>
+                <option>Privacy or personal data</option><option>Feedback or suggestion</option>
+                <option value="__other__">Other</option>
+              </select>
+            </div>
+            <div class="form-group" id="feedbackOtherSubjectGroup" hidden>
+              <label for="feedbackOtherSubject">Specify your subject</label>
+              <input class="form-control" id="feedbackOtherSubject" type="text" maxlength="160" />
             </div>
             <div class="form-group">
               <label for="feedbackMessage">Question or feedback</label

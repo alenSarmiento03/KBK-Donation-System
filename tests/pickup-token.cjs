@@ -1,0 +1,21 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { stripTypeScriptTypes } = require('node:module');
+const { webcrypto } = require('node:crypto');
+const code = stripTypeScriptTypes(fs.readFileSync('supabase/functions/_shared/pickup-token.ts', 'utf8')).replace(/export /g, '');
+const { createPickupToken, digestPickupToken, derivePickupToken } = new Function('crypto', `${code}; return { createPickupToken, digestPickupToken, derivePickupToken };`)(webcrypto);
+(async () => {
+  const token = createPickupToken(), next = createPickupToken();
+  assert.match(token, /^[0-9a-f]{64}$/); assert.notEqual(token, next);
+  const digest = await digestPickupToken(token); assert.match(digest, /^[0-9a-f]{64}$/);
+  assert.notEqual(digest, token); assert.equal(digest, await digestPickupToken(token));
+  await assert.rejects(() => digestPickupToken('invalid'));
+  const claim = webcrypto.randomUUID(), secret = 'a'.repeat(32);
+  const derived = await derivePickupToken(claim, secret);
+  assert.match(derived, /^[0-9a-f]{64}$/);
+  assert.equal(derived, await derivePickupToken(claim, secret));
+  assert.notEqual(derived, await derivePickupToken(webcrypto.randomUUID(), secret));
+  assert.notEqual(derived, await derivePickupToken(claim, 'b'.repeat(32)));
+  await assert.rejects(() => derivePickupToken(claim, 'short'));
+  console.log('Pickup tokens use random secrets and stable digests.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

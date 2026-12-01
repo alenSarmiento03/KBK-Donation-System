@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Submit a donation — KBK Community Care</title><link rel="stylesheet" href="../css/donor-account.css?v=20261130-2" /><link rel="stylesheet" href="../css/donation-submit.css" />    <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+  </head>
+<body>
+  <main class="account-card">
+    <header class="account-header"><a class="brand" href="index.html"><img src="../photo.png/kbk-receipt-logo.png" alt="" /><span>KBK <small>COMMUNITY CARE</small></span></a><a class="header-return" href="donate.html">← Return to donations</a></header>
+    <div class="submission-wrap">
+      <div class="submission-intro"><p class="eyebrow">DONATION SUBMISSION</p><h1>Give with care.</h1>
+      <p>Tell us what you would like to share. KBK will review your submission and contact you about the next steps.</p></div>
+      <p id="submissionAccess" class="submission-notice" role="status">Checking your account…</p>
+      <form id="onlineDonationForm" hidden>
+        <fieldset id="onlineDonationFields" disabled>
+          <div class="submission-step"><span>01</span><div><h2>Donation details</h2><p>Let us know what you would like to give.</p></div></div>
+          <label for="submissionName">Full name</label><input id="submissionName" autocomplete="name" maxlength="120" minlength="2" required placeholder="e.g. Maria Santos" /><p class="hint">Enter the name KBK can use to identify your donation.</p>
+          <label for="submissionType">Donation type</label><select id="submissionType" required><option value="">Select a type</option><option value="cash">Cash</option><option value="in-kind">In-kind items</option></select>
+          <div id="submissionCash" hidden><label for="submissionAmount">Amount (PHP)</label><input id="submissionAmount" type="number" inputmode="decimal" min="0.01" max="1000000000" step="0.01" /></div>
+          <div id="submissionItems" hidden>
+            <label for="submissionItemChoice">Specific item to donate</label><select id="submissionItemChoice"><option value="">Select an item</option><option>Rice</option><option>Vegetables</option><option>Food packs</option><option>Canned goods</option><option>School supplies</option><option>Hygiene kits</option><option>Clothing</option><option value="__other__">Others</option></select>
+            <div id="submissionOtherItemGroup" hidden><label for="submissionOtherItem">Please specify the item</label><input id="submissionOtherItem" maxlength="160" /></div>
+            <label for="submissionItemQuantity">Quantity and unit</label><input id="submissionItemQuantity" maxlength="120" placeholder="e.g. 20 packs or 10 kg" /><p class="hint">Start with the quantity, followed by its unit.</p>
+            <p class="hint">Submit each different item separately so KBK can identify the item and quantity.</p>
+          </div>
+          <div class="submission-step"><span>02</span><div><h2>Identity review</h2><p>Add a photo ID and a clear selfie for manual review by KBK.</p></div></div><p class="hint">JPEG, PNG or WebP, up to 5 MB each. Uploading these does not automatically verify your identity.</p>
+          <label for="submissionId">Photo ID</label><input id="submissionId" type="file" accept="image/jpeg,image/png,image/webp" required />
+          <label for="submissionSelfie">Selfie for manual review</label><input id="submissionSelfie" type="file" accept="image/jpeg,image/png,image/webp" capture="user" />
+          <p class="hint">Choose a selfie, or use your camera to take one now. Live capture does not verify liveness or ID authenticity.</p>
+          <div class="selfie-camera-controls"><button type="button" id="openSelfieCamera">Use camera</button><button type="button" id="captureSelfie" hidden>Take selfie</button><button type="button" id="stopSelfieCamera" hidden>Close camera</button></div>
+          <video id="selfieCameraPreview" autoplay playsinline muted hidden aria-label="Live camera preview"></video>
+          <p id="selfieCameraStatus" class="hint" role="status" aria-live="polite"></p>
+          <div id="submissionProofGroup" hidden><label for="submissionProof">Proof of payment</label><input id="submissionProof" type="file" accept="image/jpeg,image/png,image/webp" /><p class="hint">For a cash donation, upload a payment proof for admin review.</p></div>
+          <div class="submission-step"><span>03</span><div><h2>Review and submit</h2><p>Check your details before sending them to KBK.</p></div></div>
+          <label class="consent"><input id="submissionConsent" type="checkbox" required /><span>I agree to submit my ID and selfie for KBK’s manual review. These will be scheduled for deletion 30 days after the review.</span></label>
+          <button class="primary" id="submissionButton" type="submit">Submit for review</button>
+          <p id="submissionMessage" class="profile-message" role="status" aria-live="polite"></p>
+        </fieldset>
+      </form>
+      <p><a href="donor-account.html">Sign in or manage your account</a></p>
+    </div>
+  </main>
+  <script src="../javascript/supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script><script src="../javascript/donation-submit.js"></script>
+</body></html>

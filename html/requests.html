@@ -7,6 +7,8 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>Donation Request Management — KBK</title>
     <link rel="stylesheet" href="../css/style.css" />
+    <link rel="stylesheet" href="../css/pickup.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="dashboard" data-section="Donation Request Management">
     <button
@@ -36,6 +38,23 @@
         <ul class="sidebar-menu"></ul>
       </aside>
       <main class="main-content">
+        <section class="section-block" id="pickupPanel">
+          <div class="pickup-heading"><div><span class="pickup-kicker">ASSISTANCE MANAGEMENT</span><h2>Assistance pickup</h2><p>Prepare a pickup code and confirm support when it is received.</p></div><span class="pickup-heading-icon" aria-hidden="true">✓</span></div>
+          <div class="pickup-guidance"><strong>Before you begin</strong><span>Check the requester, recipient, and exact item or cash amount. Scanning a code does not confirm delivery.</span></div>
+          <div class="pickup-step"><span class="pickup-step-number">1</span><div><h3>Create a pickup code</h3><p>Choose an approved request and its linked planned distribution.</p></div></div>
+          <div class="pickup-fields">
+            <div class="form-group"><label for="pickupRequest">Approved request</label><select id="pickupRequest" class="form-control" aria-describedby="pickupRequestHint pickupRequestError"><option value="">Load requests to begin</option></select><small id="pickupRequestHint">Load the current list, then choose a requester.</small><span class="pickup-error" id="pickupRequestError" role="alert"></span></div>
+            <div class="form-group"><label for="pickupDistribution">Linked planned distribution</label><select id="pickupDistribution" class="form-control" aria-describedby="pickupDistributionHint pickupDistributionError" disabled><option value="">Select a request first</option></select><small id="pickupDistributionHint">Only planned distributions linked to this request are shown.</small><span class="pickup-error" id="pickupDistributionError" role="alert"></span></div>
+          </div>
+          <div class="pickup-actions"><button class="btn btn-outline" type="button" id="pickupRefresh">Load approved requests</button><button class="btn btn-primary" type="button" id="pickupIssue">Create pickup code</button></div>
+          <div id="pickupIssued" class="pickup-result" hidden><h4>Pickup code ready</h4><p>Give this QR and code only to the requester. It expires in seven days.</p><div id="pickupQr"></div><p><code id="pickupToken"></code></p><a class="btn btn-outline" id="pickupDownload" download="kbk-pickup.png">Download QR</a></div>
+          <div class="pickup-divider"></div><div class="pickup-step"><span class="pickup-step-number">2</span><div><h3>Review a pickup</h3><p>Scan the QR or enter the pickup code to view the details.</p></div></div>
+          <div class="form-group pickup-code-field"><label for="pickupScanCode">Pickup code</label><input id="pickupScanCode" class="form-control" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="pickupCodeHint pickupCodeError" placeholder="Enter the 64-character pickup code" /><small id="pickupCodeHint">Only the code issued by KBK can be used.</small><span class="pickup-error" id="pickupCodeError" role="alert"></span></div>
+          <div class="pickup-actions"><button class="btn btn-outline" id="pickupCamera" type="button">Open QR scanner</button><button class="btn btn-outline" id="pickupStopCamera" type="button" hidden>Close camera</button><button class="btn btn-primary" id="pickupInspect" type="button">Review pickup</button></div>
+          <video id="pickupVideo" class="pickup-video" playsinline muted hidden aria-label="QR scanner camera preview"></video>
+          <div id="pickupDetails" class="pickup-result" hidden><h4>Confirm pickup details</h4><p id="pickupDescription"></p><p>Confirm only after the recipient has received the support.</p><button class="btn btn-primary" id="pickupConfirm" type="button">Confirm handover</button></div>
+          <p id="pickupStatus" class="pickup-status" role="status" aria-live="polite" hidden></p>
+        </section>
         <section class="section-block">
           <div class="page-header compact">
             <div>
@@ -144,5 +163,8 @@
     </div>
     <script src="../javascript/supabase-config.js"></script>
     <script src="../javascript/script.js"></script>
+    <script src="../javascript/qrcode-generator.js"></script>
+    <script src="../javascript/pickup-qr.js"></script>
+    <script src="../javascript/pickup-admin.js"></script>
   </body>
 </html>

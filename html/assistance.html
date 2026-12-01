@@ -17,6 +17,11 @@
       content="Alitagtag LGUs can submit an assistance request for KBK to review."
     />
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image:alt" content="Green KBK Community Care logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="public" class="public-editorial-page page-assistance">
     <nav class="navbar">
@@ -73,18 +78,10 @@
           scheduled for deletion after 180 days; KBK must confirm the deletion job is active. Read
           the <a href="privacy.html">Privacy Notice</a>.
         </p>
-        <form id="publicAssistanceForm" class="public-request-form">
+        <form id="publicAssistanceForm" class="public-request-form" novalidate>
           <div class="form-group">
             <label for="representativeName">Representative’s full name</label>
             <input id="representativeName" class="form-control" type="text" autocomplete="name" maxlength="120" required />
-            <details>
-              <summary>Scan a name from an ID (optional)</summary>
-              <p>The photo is read on this device. Review the name before sending your request.</p>
-              <label for="representativeIdPhoto">Choose an ID photo (JPEG, PNG or WebP, up to 30 MB)</label>
-              <input id="representativeIdPhoto" type="file" accept="image/jpeg,image/png,image/webp" />
-              <p id="idScanStatus" role="status"></p>
-              <button type="button" class="btn btn-outline" id="applyScannedName" hidden>Use scanned name</button>
-            </details>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -137,9 +134,19 @@
                 name="quantity"
                 type="text"
                 maxlength="120"
-                placeholder="e.g. 2 food packs"
+                placeholder="e.g. 20 packs, 10 kg, or 1 consultation"
+                required
               />
             </div>
+          </div>
+          <div class="form-group">
+            <label for="requestItemChoice">Specific item or assistance needed</label>
+            <select class="form-control" id="requestItemChoice" required><option value="">Select an item</option><option value="__other__">Others</option></select>
+            <small>Enter the specific item or service you need. For different items, include each item and its quantity in the details below.</small>
+          </div>
+          <div class="form-group" id="requestOtherItemGroup" hidden>
+            <label for="requestSpecificItem">Specify the item or assistance</label>
+            <input class="form-control" id="requestSpecificItem" type="text" maxlength="160" placeholder="Enter the item or service" />
           </div>
           <div class="form-group">
             <label for="requestDescription">What help do you need?</label

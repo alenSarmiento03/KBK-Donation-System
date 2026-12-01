@@ -10,6 +10,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>KBK Community Donation Tracking System — Beneficiaries</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="dashboard" data-section="Beneficiary Management">
     <button
@@ -142,12 +143,18 @@
               <p>Manage recipient details and assistance records.</p>
             </div>
           </div>
-          <div class="beneficiary-layout">
+          <div class="modal-overlay" id="beneficiaryFormOverlay">
+            <div class="modal beneficiary-form-modal" role="dialog" aria-modal="true" aria-labelledby="beneficiaryFormTitle">
+            <div class="beneficiary-detail-header">
+              <img src="../photo.png/kbk-receipt-logo.png" alt="KBK Community Care logo" class="beneficiary-detail-logo" />
+              <div><span class="beneficiary-detail-kicker">KBK COMMUNITY CARE</span><h2 id="beneficiaryFormTitle">Add Beneficiary</h2><p>Enter the recipient's information below.</p></div>
+              <button class="beneficiary-detail-close" id="beneficiaryFormClose" type="button" aria-label="Close beneficiary form"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
             <form id="beneficiaryForm" class="donor-form">
-              <h2 class="form-heading" id="beneficiaryFormTitle">Add Beneficiary</h2>
               <div class="form-group">
                 <label for="beneficiaryName">Person or Group Name</label
-                ><input id="beneficiaryName" class="form-control" type="text" required />
+                ><input id="beneficiaryName" class="form-control" type="text" placeholder="e.g. Juan Dela Cruz or Barangay Group" aria-describedby="beneficiaryNameHelp" required />
+                <small id="beneficiaryNameHelp">Enter the name of the person or group receiving assistance.</small>
               </div>
               <div class="form-row">
                 <div class="form-group">
@@ -158,19 +165,23 @@
                     <option>Group</option>
                     <option>Organization</option>
                   </select>
+                  <small>Choose whether the recipient is an individual, family, group or organization.</small>
                 </div>
                 <div class="form-group">
                   <label for="beneficiaryContact">Contact</label
-                  ><input id="beneficiaryContact" class="form-control" type="text" />
+                  ><input id="beneficiaryContact" class="form-control" type="text" placeholder="e.g. 0917 123 4567" aria-describedby="beneficiaryContactHelp" />
+                  <small id="beneficiaryContactHelp">Optional contact number or email address.</small>
                 </div>
               </div>
               <div class="form-group">
                 <label for="beneficiaryLocation">Address / Barangay</label
-                ><input id="beneficiaryLocation" class="form-control" type="text" />
+                ><input id="beneficiaryLocation" class="form-control" type="text" placeholder="e.g. Barangay San Juan, Alitagtag" aria-describedby="beneficiaryLocationHelp" />
+                <small id="beneficiaryLocationHelp">Enter the recipient's address or barangay, if available.</small>
               </div>
               <div class="form-group">
                 <label for="beneficiaryNotes">Notes</label
-                ><textarea id="beneficiaryNotes" class="form-control" rows="3"></textarea>
+                ><textarea id="beneficiaryNotes" class="form-control" rows="3" placeholder="Add relevant notes for KBK staff" aria-describedby="beneficiaryNotesHelp"></textarea>
+                <small id="beneficiaryNotesHelp">Optional. Include only information needed to coordinate assistance.</small>
               </div>
               <div class="action-group">
                 <button type="submit" class="btn btn-primary">Save Beneficiary</button
@@ -178,14 +189,20 @@
                   type="button"
                   id="cancelBeneficiaryEdit"
                   class="btn btn-outline"
-                  style="display: none"
                 >
-                  Cancel Edit
+                  Cancel
                 </button>
               </div>
             </form>
-            <aside class="profile-panel">
-              <h2>Beneficiary Information</h2>
+            </div>
+          </div>
+          <div class="modal-overlay" id="beneficiaryProfileOverlay">
+            <aside class="modal profile-panel beneficiary-detail-modal" role="dialog" aria-modal="true" aria-labelledby="beneficiaryProfileTitle">
+              <div class="beneficiary-detail-header">
+                <img src="../photo.png/kbk-receipt-logo.png" alt="KBK Community Care logo" class="beneficiary-detail-logo" />
+                <div><span class="beneficiary-detail-kicker">KBK COMMUNITY CARE</span><h2 id="beneficiaryProfileTitle">Beneficiary Information</h2><p>Recipient details and assistance records</p></div>
+                <button class="beneficiary-detail-close" id="beneficiaryProfileClose" type="button" aria-label="Close beneficiary details"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              </div>
               <div id="beneficiaryProfile" class="profile-card">
                 Select a beneficiary to view information and assistance history.
               </div>
@@ -196,8 +213,10 @@
               <h2>Beneficiaries</h2>
               <p><span id="beneficiaryRecordCount">0</span> matching records</p>
             </div>
+            <button type="button" class="btn btn-primary" id="addBeneficiary">Add Beneficiary</button>
           </div>
-          <div class="donor-toolbar">
+          <div class="donor-toolbar beneficiary-search-toolbar">
+            <label for="beneficiarySearch">Find a beneficiary</label>
             <input
               id="beneficiarySearch"
               class="form-control"
@@ -225,12 +244,11 @@
       </main>
     </div>
     <div class="modal-overlay" id="assistanceModalOverlay">
-      <div class="modal">
-        <div class="modal-header">
-          <h2>Record Assistance</h2>
-          <button class="modal-close" id="assistanceModalClose" type="button" aria-label="Close">
-            &times;
-          </button>
+      <div class="modal assistance-record-modal" role="dialog" aria-modal="true" aria-labelledby="assistanceModalTitle">
+        <div class="beneficiary-detail-header">
+          <img src="../photo.png/kbk-receipt-logo.png" alt="KBK Community Care logo" class="beneficiary-detail-logo" />
+          <div><span class="beneficiary-detail-kicker">KBK COMMUNITY CARE</span><h2 id="assistanceModalTitle">Record Assistance</h2><p>Add assistance for this beneficiary</p></div>
+          <button class="beneficiary-detail-close" id="assistanceModalClose" type="button" aria-label="Close record assistance"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <form id="assistanceForm">
           <input id="assistanceBeneficiaryId" type="hidden" />

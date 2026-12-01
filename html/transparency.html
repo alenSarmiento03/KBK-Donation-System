@@ -14,6 +14,11 @@
       content="Review KBK's verified donation and allocation summaries."
     />
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image:alt" content="Green KBK Community Care logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="public" class="public-editorial-page page-progress">
     <nav class="navbar">
@@ -52,8 +57,7 @@
         <p class="eyebrow">THE NUMBERS, IN THE OPEN</p>
         <h2>Community progress</h2>
         <p>
-          Aggregate totals from verified donation and expense records, allocations, and
-          distributions maintained by KBK.
+          Aggregate totals from verified donations, allocations, and distributions maintained by KBK.
         </p>
       </div>
       <section class="transparency-overview" aria-label="Transparency summary">
@@ -75,9 +79,11 @@
             <progress id="publicAllocatedProgress" max="100" value="0">0%</progress>
           </div>
           <div class="transparency-progress">
-            <div class="progress-label"><label for="publicUsedProgress">Reviewed expenses</label><strong id="publicUsed">₱0.00</strong><span id="publicUsedPercent">0%</span></div>
+            <div class="progress-label"><label for="publicUsedProgress">Cash distributed</label><strong id="publicUsed">—</strong><span id="publicUsedPercent"></span></div>
             <progress id="publicUsedProgress" max="100" value="0">0%</progress>
           </div>
+          <p class="chart-caption">Available cash: <strong id="publicAvailableCash">—</strong></p>
+          <p class="chart-caption" id="publicBalanceNote">Balances include recorded cash distributions only.</p><p class="chart-caption">Recorded allocations may include amounts already distributed; allocations are not deducted a second time.</p>
         </section>
       </section>
       <div class="transparency-support-grid">
@@ -135,6 +141,7 @@
           <div class="stat-value" id="publicProjects">0</div>
         </article>
       </div>
+      <section class="public-campaigns" aria-labelledby="publicItemsHeading"><h2 class="section-title" id="publicItemsHeading">Donated items</h2><p class="transparency-intro">Verified quantities received, distributed, and remaining. Planned support is not deducted.</p><div class="table-wrapper"><table><thead><tr><th>Item</th><th>Received</th><th>Distributed</th><th>Available</th></tr></thead><tbody id="publicItemBalances"></tbody></table></div></section>
       <aside class="transparency-explainer">
         <p><strong>How to read this:</strong> We publish verified totals only. Donor names and recipient details stay private.</p>
         <a href="#public-evidence-heading">Explore published documents <span aria-hidden="true">→</span></a>
@@ -164,8 +171,7 @@
       <p class="public-privacy-note">
         Totals include only donations that KBK has checked and approved. Donors are named only when
         they have given permission; otherwise, they appear as Anonymous Donor. Recipient names and
-        contact details are never shown. This demo stores records in this browser, so figures are
-        not shared across devices.
+        contact details are never shown.
       </p>
       <section class="public-impact" aria-labelledby="donor-recognition-heading">
         <div class="recognition-section-heading">

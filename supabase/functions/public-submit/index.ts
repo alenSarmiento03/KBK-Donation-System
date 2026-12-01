@@ -167,6 +167,22 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "Online submissions are temporarily unavailable." }, 503);
   }
 
+  // A guest request remains unlinked. A signed-in request is linked only
+  // after Supabase Auth validates the bearer token; never trust a supplied id.
+  if (type === "assistance" && payload.account_required === true) {
+    const authorization = request.headers.get("Authorization");
+    if (!authorization?.startsWith("Bearer ")) return jsonResponse({ error: "Sign in again to link this request to your account." }, 401);
+    try {
+      const authResponse = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: supabaseKey, Authorization: authorization }, signal: AbortSignal.timeout(8000) });
+      if (!authResponse.ok) return jsonResponse({ error: "Sign in again to link this request to your account." }, 401);
+      const account = await authResponse.json();
+      if (typeof account.id !== "string" || account.is_anonymous) return jsonResponse({ error: "Sign in again to link this request to your account." }, 401);
+      (cleanSubmission.row as Record<string, unknown>).owner_user_id = account.id;
+    } catch {
+      return jsonResponse({ error: "Account verification is temporarily unavailable." }, 503);
+    }
+  }
+
   const ip = clientIp(request);
   if (!ip) {
     console.error("Public submission request did not include a client IP address.");

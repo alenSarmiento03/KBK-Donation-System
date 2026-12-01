@@ -10,6 +10,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>KBK Community Donation Tracking System — Distributions</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="dashboard" data-section="Allocation & Distribution">
     <button
@@ -80,12 +81,19 @@
               <p>Record support delivered to each recipient.</p>
             </div>
           </div>
+          <div id="distributionFormError" class="alert alert-danger" role="alert" hidden></div>
           <form id="distributionForm" class="admin-form-grid">
+            <div class="form-group">
+              <label for="distributionRequest">Approved assistance request (optional)</label>
+              <select id="distributionRequest" class="form-control"><option value="">No linked request</option></select>
+              <small class="field-hint">For pickup, link the approved request and save the distribution as Planned. Check the recipient and amount carefully.</small>
+            </div>
             <div class="form-group">
               <label for="distributionProject">Project</label
               ><select id="distributionProject" data-project-select required class="form-control">
                 <option value="">Select project</option>
               </select>
+              <small class="field-hint">Shows projects that are not archived. Add projects on the Projects page.</small>
             </div>
             <div class="form-group">
               <label for="distributionBeneficiary">Beneficiary</label
@@ -105,6 +113,19 @@
                 <option>Other Support</option>
               </select>
             </div>
+            <div class="form-group">
+              <label for="distributionKind">Support type</label>
+              <select id="distributionKind" class="form-control" required><option value="">Select a type</option><option value="cash">Cash assistance</option><option value="in-kind">Donated items</option></select>
+            </div>
+            <div class="form-group" id="distributionCashGroup" hidden>
+              <label for="distributionCashAmount">Cash amount (PHP)</label><input id="distributionCashAmount" class="form-control" type="number" min="0.01" max="1000000000" step="0.01" />
+            </div>
+            <div class="form-group" id="distributionItemGroup" hidden>
+              <label for="distributionDonatedItem">Specific donated item to give</label><select id="distributionDonatedItem" class="form-control" aria-describedby="distributionItemHint"><option value="">Select a verified donated item</option></select>
+              <small id="distributionItemHint" class="field-hint">Select one item. Only this item's balance will be reduced when the distribution is completed.</small>
+              <label for="distributionItemCount">Quantity distributed</label><input id="distributionItemCount" class="form-control" type="number" min="0.001" max="1000000000" step="0.001" />
+            </div>
+            <p id="distributionBalanceHint" class="field-hint">Only distributed or completed support reduces available balances.</p>
             <div class="form-group">
               <label for="distributionItemAmount">Internal Item / Amount Details</label
               ><input

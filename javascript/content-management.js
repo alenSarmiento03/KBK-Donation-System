@@ -9,8 +9,13 @@ async function initializeContentManagement(page) {
     supabaseClient.from("kbk_media").select("*").order("created_at", { ascending: false }),
     supabaseClient.from("kbk_home_content").select("*").eq("id", 1).maybeSingle(),
   ]);
-  for (const result of results) if (result.error) throw result.error;
-  [kbkEvents, kbkMedia, kbkHome] = results.map((result) => result.data);
+  const mode = document.body.dataset.content;
+  const required = page === "public" ? [] : mode === "events" ? [0, 1] : mode === "landing" ? [0, 1, 2] : [1];
+  for (const index of required) if (results[index].error) throw results[index].error;
+  for (const result of results) if (result.error) console.error("Content source unavailable:", result.error);
+  kbkEvents = results[0].data || [];
+  kbkMedia = results[1].data || [];
+  kbkHome = results[2].data || null;
   if (page === "public") return renderPublishedContent();
   if (!supabaseUser || getUserRole() !== "admin") return;
   renderContentEditor();
@@ -55,7 +60,12 @@ async function renderPublishedContent() {
           const preview = document.createElement("div");
           preview.innerHTML = image;
           const imageUrl = preview.querySelector("img")?.src;
-          if (imageUrl) hero.closest(".public-home-hero")?.style.setProperty("--page-hero-image", `url(${JSON.stringify(imageUrl)})`);
+          const banner = hero.closest(".public-home-hero");
+          if (imageUrl && banner) {
+            banner.style.backgroundImage = `linear-gradient(90deg, rgba(24, 65, 43, .94), rgba(24, 65, 43, .72)), url(${JSON.stringify(imageUrl)})`;
+            banner.style.backgroundSize = "cover";
+            banner.style.backgroundPosition = "center";
+          }
         }
       }
       applyHomeExperienceContent(kbkHome);
@@ -117,7 +127,7 @@ function applyHomeExperienceContent(home) {
     set(`.home-quick-actions a:nth-child(${number}) strong`, value(`quick_action_${number}_label`, ["Donate", "Current needs", "Request assistance"][number - 1]));
     set(`.home-quick-actions a:nth-child(${number}) small`, value(`quick_action_${number}_copy`, ["Choose a way to give", "See what is needed now", "Ask KBK for support"][number - 1]));
     set(`.home-trust-grid article:nth-child(${number}) h3`, value(`trust_${number}_title`, ["Verified records", "Privacy protected", "Transparent reporting"][number - 1]));
-    set(`.home-trust-grid article:nth-child(${number}) p`, value(`trust_${number}_copy`, ["Public totals reflect contributions reviewed by KBK.", "Personal contact details and recipient identities are never shown publicly.", "See verified donations, allocations, expenses, and published documents."][number - 1]));
+    set(`.home-trust-grid article:nth-child(${number}) p`, value(`trust_${number}_copy`, ["Public totals reflect contributions reviewed by KBK.", "Personal contact details and recipient identities are never shown publicly.", "See verified donations, distributions, and published documents."][number - 1]));
   });
   set(".home-quick-actions a:nth-child(4) strong", value("quick_action_4_label", "Transparency report"));
   set(".home-quick-actions a:nth-child(4) small", value("quick_action_4_copy", "View verified records"));
@@ -133,6 +143,24 @@ function contentField(label, name, type = "text", max = 240) {
   return `<label class="form-group">${label}<input class="form-control" name="${name}" type="${type}" maxlength="${max}" required></label>`;
 }
 
+async function refreshEventImages(select, message) {
+  message.textContent = "Loading approved images…";
+  try {
+    const { data, error } = await supabaseClient.from("kbk_media").select("id,title,approved").eq("approved", true).order("created_at", { ascending: false });
+    if (error) throw error;
+    const images = (data || []).filter((item) => item.approved);
+    const previous = select.value;
+    select.innerHTML = '<option value="">No image</option>' + images.map((item) => `<option value="${escapeHtml(String(item.id))}">${escapeHtml(item.title)}</option>`).join("");
+    const stillAvailable = images.some((item) => String(item.id) === previous);
+    select.value = stillAvailable ? previous : "";
+    message.textContent = previous && !stillAvailable
+      ? "The previously selected image is no longer approved. Please choose another image."
+      : images.length ? `${images.length} approved image${images.length === 1 ? "" : "s"} available.` : "No approved images yet. Upload and approve an image in Media Management.";
+  } catch (error) {
+    message.textContent = `Could not load approved images: ${error.message}`;
+  }
+}
+
 function renderContentEditor() {
   const host = document.getElementById("contentEditor");
   if (!host) return;
@@ -145,10 +173,21 @@ function renderContentEditor() {
       .join("");
   if (mode === "events") {
     host.innerHTML = `<form id="contentForm" class="admin-form-grid"><input type="hidden" name="id">${contentField("Title", "title", "text", 120)}${contentField("Description", "description", "text", 2000)}${contentField("Date", "date", "date")}${contentField("Location", "location")}<label>Approved image<select class="form-control" name="media_id">${mediaOptions}</select></label><label>Status<select class="form-control" name="status"><option>Draft</option><option>Published</option><option>Completed</option></select></label><button class="btn btn-primary">Save event</button><button class="btn btn-outline" type="reset">New event</button></form><div class="table-wrapper"><table><thead><tr><th>Event</th><th>Date / location</th><th>Status</th><th>Actions</th></tr></thead><tbody>${kbkEvents.map((e) => `<tr><td>${escapeHtml(e.title)}</td><td>${escapeHtml(e.date)} / ${escapeHtml(e.location)}</td><td>${e.status}</td><td><button class="btn btn-outline" data-edit="${e.id}">Edit</button><button class="btn btn-danger" data-delete="${e.id}">Delete</button></td></tr>`).join("")}</tbody></table></div>`;
+    host.insertAdjacentHTML("afterbegin", '<p>Enter the event details. Published events appear on the public website; Draft and Completed events do not. Upload and approve an image in <a href="media-management.html" target="_blank" rel="noopener">Media Management</a> before selecting it here. An image is optional.</p><p id="eventSaveStatus" role="status" aria-live="polite"></p>');
+    const imageSelect = host.querySelector('select[name="media_id"]');
+    imageSelect.insertAdjacentHTML("afterend", '<small>After approving a picture, refresh this list without clearing the event form.</small> <button type="button" class="btn btn-outline" id="refreshEventImages">Refresh images</button><span id="eventImageStatus" role="status" aria-live="polite"></span>');
+    host.querySelector("#refreshEventImages").addEventListener("click", async (event) => {
+      const refreshButton = event.currentTarget;
+      refreshButton.disabled = true;
+      try { await refreshEventImages(imageSelect, host.querySelector("#eventImageStatus")); }
+      finally { refreshButton.disabled = false; }
+    });
+    if (!kbkEvents.length) host.querySelector("tbody").innerHTML = '<tr><td colspan="4">No events yet. Add one using the form above.</td></tr>';
     host.querySelectorAll("[data-edit]").forEach(
       (button) =>
         (button.onclick = () => {
-          const item = kbkEvents.find((e) => e.id === button.dataset.edit);
+          const item = kbkEvents.find((e) => String(e.id) === button.dataset.edit);
+          if (!item) return;
           for (const [key, value] of Object.entries(item))
             if (host.querySelector("form").elements[key])
               host.querySelector("form").elements[key].value = value ?? "";
@@ -253,7 +292,7 @@ function renderContentEditor() {
       trust_2_title: "Privacy protected",
       trust_2_copy: "Personal contact details and recipient identities are never shown publicly.",
       trust_3_title: "Transparent reporting",
-      trust_3_copy: "See verified donations, allocations, expenses, and published documents.",
+      trust_3_copy: "See verified donations, distributions, and published documents.",
       ...(kbkHome || {}),
     };
     for (const [key, value] of Object.entries(values)) {
@@ -277,6 +316,20 @@ function renderContentEditor() {
     form.addEventListener("change", () => { status.textContent = "You have unsaved changes."; });
   } else {
     host.innerHTML = `<p>Upload reviewed community photographs only. Private receipts belong in Donations or Expenses. Unapproved files remain private; approving an image permits public access.</p><form id="contentForm" class="admin-form-grid">${contentField("Image title / alternative text", "title", "text", 120)}<label>JPEG, PNG, or WebP (maximum 30 MB)<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><button class="btn btn-primary">Upload private draft</button></form><div class="impact-grid">${kbkMedia.map((m) => `<article class="impact-card"><h3>${escapeHtml(m.title)}</h3><p>${m.approved ? "Approved for public display" : "Private draft"}</p><button class="btn btn-outline" data-approve="${m.id}">${m.approved ? "Unapprove" : "Approve"}</button><button class="btn btn-danger" data-delete="${m.id}">Delete</button></article>`).join("")}</div>`;
+    host.insertAdjacentHTML("afterbegin", '<p>First upload a photo as a private draft. Review it below, then choose Approve to make it available for Events and Landing Page Management.</p><p id="mediaSaveStatus" role="status" aria-live="polite"></p>');
+    if (!kbkMedia.length) host.querySelector(".impact-grid").innerHTML = '<p>No images uploaded yet.</p>';
+    host.querySelectorAll("[data-approve]").forEach(async (button) => {
+      const item = kbkMedia.find((media) => String(media.id) === button.dataset.approve);
+      if (!item) return;
+      const { data, error } = await supabaseClient.storage.from("kbk-media").createSignedUrl(item.storage_path, 3600);
+      if (error || !data?.signedUrl || !button.isConnected) return;
+      const image = document.createElement("img");
+      image.className = "content-photo";
+      image.src = data.signedUrl;
+      image.alt = item.title;
+      image.loading = "lazy";
+      button.closest("article").prepend(image);
+    });
     host.querySelectorAll("[data-approve]").forEach(
       (button) =>
         (button.onclick = async () => {
@@ -308,10 +361,11 @@ async function contentMutation(operation, action) {
   const { error } = await operation;
   if (error) {
     alert(error.message);
-    return;
+    return false;
   }
   logActivity(action);
   await initializeContentManagement("dashboard");
+  return true;
 }
 
 async function saveContentForm(event) {
@@ -325,13 +379,18 @@ async function saveContentForm(event) {
     if (mode === "events") {
       const id = values.id;
       delete values.id;
+      for (const key of ["title", "description", "location"]) {
+        values[key] = values[key].trim();
+        if (!values[key]) throw new Error(`Please enter ${key}.`);
+      }
       values.media_id ||= null;
-      await contentMutation(
+      const saved = await contentMutation(
         id
           ? supabaseClient.from("kbk_events").update(values).eq("id", id)
           : supabaseClient.from("kbk_events").insert(values),
         "Saved event",
       );
+      if (saved) document.getElementById("eventSaveStatus").textContent = "Event saved. Published events appear on the public website.";
     } else if (mode === "landing") {
       values.featured_event ||= null;
       values.featured_media ||= null;
@@ -340,18 +399,27 @@ async function saveContentForm(event) {
       });
       const status = document.getElementById("landingSaveStatus");
       status.textContent = "Saving changes…";
-      const { error } = await supabaseClient.from("kbk_home_content").upsert({ id: 1, ...values });
+      const { data, error } = await supabaseClient.from("kbk_home_content").upsert({ id: 1, ...values }).select().maybeSingle();
       if (error) throw error;
-      kbkHome = { id: 1, ...values };
+      if (!data) throw new Error("The homepage update was not confirmed. Check administrator access and try again.");
+      kbkHome = data;
       logActivity("Updated homepage");
       status.textContent = "Homepage saved. Open the public homepage to review your changes.";
     } else {
       const file = values.image;
+      const status = document.getElementById("mediaSaveStatus");
+      if (status) status.textContent = "Checking and uploading the image…";
+      if (!String(values.title).trim()) throw new Error("Enter a title for the image.");
       const types = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-      if (!types[file.type] || file.size < 1 || file.size > MAX_UPLOAD_BYTES)
+      if (!file || !types[file.type] || file.size < 1 || file.size > MAX_UPLOAD_BYTES)
         throw new Error("Select a JPEG, PNG, or WebP image up to 30 MB.");
       // Decode before accepting: MIME metadata alone cannot prove this is an image.
-      const decoded = await createImageBitmap(file);
+      let decoded;
+      try {
+        decoded = await createImageBitmap(file);
+      } catch {
+        throw new Error("The selected file could not be read as an image. Try another JPEG, PNG, or WebP file.");
+      }
       decoded.close();
       const storage_path = `${crypto.randomUUID()}.${types[file.type]}`;
       const upload = await supabaseClient.storage
@@ -367,9 +435,10 @@ async function saveContentForm(event) {
       }
       logActivity("Uploaded media draft");
       await initializeContentManagement("dashboard");
+      document.getElementById("mediaSaveStatus").textContent = "Image uploaded as a private draft. Review and approve it below before using it on the public site.";
     }
   } catch (error) {
-    const status = document.getElementById("landingSaveStatus");
+    const status = document.getElementById("landingSaveStatus") || document.getElementById("mediaSaveStatus") || document.getElementById("eventSaveStatus");
     if (status) status.textContent = `Could not save changes: ${error.message}`;
     else alert(error.message);
   } finally {
@@ -384,7 +453,7 @@ async function renderContentDashboard() {
   section.id = "contentDashboard";
   section.className = "section-block";
   section.setAttribute("aria-labelledby", "community-inbox-heading");
-  section.innerHTML = `<h2 id="community-inbox-heading">Community Inbox and Current Needs</h2>
+  section.innerHTML = `<div class="dashboard-inbox-heading"><div><p class="dashboard-inbox-eyebrow">COMMUNITY OVERVIEW</p><h2 id="community-inbox-heading">Community Inbox and Current Needs</h2><p class="dashboard-inbox-description">Keep track of requests, messages, and the needs shared with the community.</p></div></div>
   <nav class="dashboard-inbox-actions" aria-label="Community management">
     <a class="btn btn-outline" href="requests.html">Open inbox</a>
     <a class="btn btn-outline" href="inventory.html">Manage current needs</a>
@@ -395,12 +464,12 @@ async function renderContentDashboard() {
     (remoteAssistanceRequests || [])
       .slice(0, 5)
       .map((r) => `<li><span>${escapeHtml(r.name || "Assistance request")}</span><strong>${escapeHtml(r.status)}</strong></li>`)
-      .join("") || "<li>No requests</li>"
+      .join("") || "<li class=\"dashboard-inbox-empty\">No recent requests</li>"
   }</ul></div><div><h3>Recent contact messages</h3><ul>${
     (remoteFeedbackMessages || [])
       .slice(0, 5)
       .map((r) => `<li><span>${escapeHtml(r.subject || "Contact message")}</span><strong>${escapeHtml(r.status)}</strong></li>`)
-      .join("") || "<li>No messages</li>"
+      .join("") || "<li class=\"dashboard-inbox-empty\">No recent messages</li>"
   }</ul></div><div><h3>Published needs</h3><ul>${
     getInventory()
       .filter((i) => i.showPublicNeed)
@@ -409,7 +478,7 @@ async function renderContentDashboard() {
         (i) =>
           `<li><span>${escapeHtml(i.name)}</span><strong>${Number(i.quantity)} / ${Number(i.targetQuantity)} ${escapeHtml(i.unit)}</strong></li>`,
       )
-      .join("") || "<li>No published needs</li>"
+      .join("") || "<li class=\"dashboard-inbox-empty\">No published needs yet</li>"
   }</ul></div></div>`;
   document.querySelector("main")?.append(section);
 }

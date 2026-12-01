@@ -14,6 +14,11 @@
       content="Learn how to make a cash or in-kind donation to KBK."
     />
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image:alt" content="Green KBK Community Care logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="public" class="public-editorial-page page-donate">
     <nav class="navbar">
@@ -46,9 +51,15 @@
     </header>
     <main class="container editorial-container">
       <section class="giving-options" aria-labelledby="giving-options-heading">
-      <div class="editorial-section-heading">
+      <div class="editorial-section-heading giving-intro">
+        <span class="giving-intro-kicker">YOUR GENEROSITY MATTERS</span>
         <h2 id="giving-options-heading">Give in a way that helps.</h2>
         <p>Choose how you’d like to give, then coordinate with KBK before sending money or bringing items.</p>
+        <div class="giving-intro-actions">
+          <a class="giving-action giving-action-primary" href="donation-submit.html"><span>Submit a donation</span><span aria-hidden="true">→</span></a>
+          <a class="giving-action giving-action-secondary" id="publicDonorAccountLink" href="donor-account.html">Create an account or sign in</a>
+        </div>
+        <p class="giving-intro-note">Your submission will be reviewed by KBK.</p>
       </div>
       <div class="giving-options-grid">
         <article class="about-goal-card giving-card">

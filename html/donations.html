@@ -10,6 +10,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>KBK Community Donation Tracking System — Donations</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body class="page-donations" data-page="dashboard" data-section="Donation Tracking">
     <button
@@ -149,6 +150,11 @@
             ><button class="btn btn-accent" id="openAddModalBtn" type="button">Add Donation</button>
           </div>
         </div>
+        <section id="online-donation-review" class="section-block">
+          <div class="page-header compact"><div><h2>Online submissions</h2><p>Review identity and payment documents. Approving documents does not add a donation to the funds or inventory.</p></div><button id="refreshOnlineDonations" class="btn btn-outline" type="button">Refresh</button></div>
+          <p id="onlineDonationsStatus" role="status">Online donation review is not available yet.</p>
+          <div class="table-wrapper"><table><thead><tr><th>Donor</th><th>Donation</th><th>Submitted</th><th>Status</th><th>Review</th></tr></thead><tbody id="onlineDonationsBody"></tbody></table></div>
+        </section>
         <section id="donation-tracking" class="section-block">
           <div class="page-header compact">
             <div>
@@ -211,7 +217,9 @@
               id="donationDonorSearch"
               class="form-control"
               placeholder="Search donor name or organization"
+              aria-describedby="donationDonorSearchHint"
             />
+            <small id="donationDonorSearchHint" class="field-hint" aria-live="polite">Search existing donors, then select one below.</small>
             <label for="donorSelection">Donor</label>
             <select id="donorSelection" class="form-control" required>
               <option value="">Select a donor</option>
@@ -277,14 +285,14 @@
           </div>
           <div class="form-group" id="itemGroup" style="display: none">
             <div class="form-group">
-              <label for="donationItem">Item Description</label
+              <label for="donationItem">Specific donated item</label
               ><input
                 type="text"
                 id="donationItem"
                 class="form-control"
-                placeholder="e.g. Rice"
+                placeholder="e.g. Rice (one item per donation record)"
                 maxlength="160"
-              />
+              /><small class="field-hint">Record each item separately with its own quantity and unit—for example, one record for rice and another for vegetables. This lets KBK deduct only the item distributed.</small>
             </div>
             <div class="form-row">
               <div class="form-group">

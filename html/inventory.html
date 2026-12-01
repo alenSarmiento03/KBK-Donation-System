@@ -7,6 +7,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>Inventory Management — KBK</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="dashboard" data-section="Inventory Management">
     <button
@@ -43,10 +44,10 @@
               <p>Track in-kind goods, current stock, and public donation needs.</p>
             </div>
           </div>
-          <p class="request-storage-note">
-            Inventory is synchronized with shared Supabase data and cached in this browser. Update
-            stock here; donation records do not update it automatically.
-          </p>
+          <div class="page-header compact"><div><h2>Donated item balances</h2><p>Verified donations less completed or distributed deliveries. Planned deliveries are not deducted. Each item and unit has its own balance; combined names remain a single balance until corrected.</p></div></div>
+          <p id="balanceReviewNotice" role="status"></p>
+          <div class="table-wrapper"><table><thead><tr><th>Donated item</th><th>Received</th><th>Planned</th><th>Distributed</th><th>Available</th></tr></thead><tbody id="donatedItemBalances"></tbody></table></div>
+          <p class="request-storage-note">The manual inventory below is separate and is not included in donated-item balances. Avoid recording the same item twice as both a donation and manual stock.</p>
           <form id="inventoryForm" class="admin-form-grid">
             <div class="form-group">
               <label for="inventoryName">Item name</label
@@ -55,12 +56,15 @@
                 class="form-control"
                 type="text"
                 maxlength="120"
+                placeholder="e.g. Rice or canned goods"
+                aria-describedby="inventoryNameHelp"
                 required
               />
+              <small id="inventoryNameHelp">Enter one specific item per record so its stock can be identified separately.</small>
             </div>
             <div class="form-group">
               <label for="inventoryCategory">Category</label
-              ><select id="inventoryCategory" class="form-control" required>
+              ><select id="inventoryCategory" class="form-control" aria-describedby="inventoryCategoryHelp" required>
                 <option value="">Select a category</option>
                 <option>Food</option>
                 <option>Education</option>
@@ -68,6 +72,7 @@
                 <option>Medical</option>
                 <option>Other</option>
               </select>
+              <small id="inventoryCategoryHelp">Choose the category that best describes this item.</small>
             </div>
             <div class="form-group">
               <label for="inventoryQuantity">Quantity</label
@@ -77,8 +82,11 @@
                 type="number"
                 min="0"
                 step="1"
+                placeholder="e.g. 20"
+                aria-describedby="inventoryQuantityHelp"
                 required
               />
+              <small id="inventoryQuantityHelp">Enter the number of units currently held in manual inventory.</small>
             </div>
             <div class="form-group">
               <label for="inventoryUnit">Unit</label
@@ -87,13 +95,16 @@
                 class="form-control"
                 type="text"
                 maxlength="40"
-                placeholder="e.g. packs, boxes"
+                placeholder="e.g. packs, boxes, kg"
+                aria-describedby="inventoryUnitHelp"
                 required
               />
+              <small id="inventoryUnitHelp">Specify how this item is counted, such as packs, boxes or kg.</small>
             </div>
             <div class="form-group">
               <label for="inventoryLocation">Storage location (optional)</label
-              ><input id="inventoryLocation" class="form-control" type="text" maxlength="120" />
+              ><input id="inventoryLocation" class="form-control" type="text" maxlength="120" placeholder="e.g. Main storage room" aria-describedby="inventoryLocationHelp" />
+              <small id="inventoryLocationHelp">Add where the item is kept to help staff find it.</small>
             </div>
             <div class="form-group">
               <label for="inventoryTargetQuantity">Requested quantity (for public needs)</label
@@ -104,7 +115,9 @@
                 min="1"
                 step="1"
                 placeholder="e.g. 100"
+                aria-describedby="inventoryTargetHelp"
               />
+              <small id="inventoryTargetHelp">Enter the total amount needed when publishing this item as a public need.</small>
             </div>
             <label class="request-consent inventory-need-toggle"
               ><input id="inventoryPublicNeed" type="checkbox" /> Publish this item as a Current Need
@@ -121,7 +134,7 @@
             update date. Use <strong>Edit</strong> on a listed item to update these details.
           </p>
           <div class="page-header compact project-list-header">
-            <div><h2>Current Inventory</h2></div>
+            <div><h2>Manual Inventory</h2></div>
           </div>
           <div class="table-wrapper">
             <table>

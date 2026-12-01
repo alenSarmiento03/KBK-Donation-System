@@ -1,0 +1,10 @@
+# Private local test data and development-only files must never be deployed.
+test-images/
+tmp/
+output/
+tests/
+supabase/
+others/
+.vscode/
+.env*
+.git/

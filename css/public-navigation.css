@@ -1,4 +1,13 @@
 /* Public navigation overrides; admin sidebar rules remain scoped to dashboard pages. */
+html body[data-page="public"] .public-donor-session:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 10px 2.4%; background: #edf5eb; border-bottom: 1px solid #d6e5d4; color: #294f35; font-size: 14px; font-weight: 600; }
+html body[data-page="public"] .public-donor-session-name { margin-right: auto; min-width: 0; overflow-wrap: anywhere; color: #294f35; }
+html body[data-page="public"] .public-donor-session a { color: #294f35 !important; text-decoration: underline; white-space: nowrap; }
+html body[data-page="public"] .public-donor-session button.public-donor-signout { display: inline-flex !important; align-items: center; justify-content: center; min-height: 40px; border: 1px solid #315b3c !important; border-radius: 8px; padding: 8px 16px !important; background: #315b3c !important; color: #fff !important; font: inherit; font-weight: 700; line-height: 1.2; cursor: pointer; }
+html body[data-page="public"] .public-donor-session button.public-donor-signout:hover { background: #244c30 !important; }
+html body[data-page="public"] .public-donor-session button.public-donor-signout:focus-visible { outline: 3px solid #7ab28a; outline-offset: 3px; }
+@media (max-width: 540px) { html body[data-page="public"] .public-donor-session:not([hidden]) { padding: 10px 16px; } html body[data-page="public"] .public-donor-session-name { flex: 1 1 100%; } html body[data-page="public"] .public-donor-session a { margin-left: auto; } }
+html body[data-page="public"] .public-donor-session button:disabled { opacity: .6; }
+html body[data-page="public"] .public-donor-session-status { color: #963c3c; }
 html body[data-page="public"] {
   display: block !important;
   padding: 0 !important;

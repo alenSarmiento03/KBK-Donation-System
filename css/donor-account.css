@@ -1,0 +1,72 @@
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #f2f6ef; color: #284d35; font: 16px/1.5 system-ui, sans-serif; }
+.account-card { min-height: 100vh; width: 100%; padding: 0 clamp(22px, 6vw, 100px) 48px; background: #f9fbf7; }
+.account-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px 0; border-bottom: 1px solid #dce8da; }
+.header-return { color: #315b3c; font-weight: 700; font-size: .9rem; text-decoration: none; }
+#authView, #recoveryView { max-width: 490px; margin: 45px auto; }
+.brand { display: flex; gap: 12px; align-items: center; color: #295137; text-decoration: none; font-weight: 800; }
+.brand img { width: 52px; height: 52px; object-fit: contain; }
+.brand small { display: block; font-size: 10px; letter-spacing: .12em; }
+.eyebrow { margin: 35px 0 5px; color: #63816a; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
+h1 { margin: 0; font: 700 38px/1.2 Georgia, serif; }
+p { color: #526e58; }
+.tabs { display: flex; gap: 8px; margin: 24px 0; padding: 4px; background: #edf4eb; border-radius: 10px; }
+.tabs button { flex: 1; padding: 10px; border: 0; border-radius: 7px; background: transparent; color: #426448; font: inherit; font-weight: 700; cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 5px #244d3020; }
+form { display: grid; gap: 8px; }
+.account-fields { display: grid; gap: 8px; }
+h2 { margin: 26px 0 0; font-size: 1.2rem; }
+label { margin-top: 8px; font-weight: 700; font-size: 14px; }
+input { width: 100%; padding: 13px; border: 1px solid #b8cdb8; border-radius: 9px; font: inherit; color: #284d35; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #8dc49a; outline-offset: 3px; }
+.primary { display: block; margin-top: 18px; padding: 13px; border: 0; border-radius: 9px; background: #315b3c; color: white; text-align: center; font: inherit; font-weight: 700; cursor: pointer; }
+.primary:disabled { opacity: .6; cursor: wait; }
+.link-button { text-decoration: none; }
+.hint { margin: 0; font-size: 13px; }
+.text-button { padding: 12px 0; border: 0; background: none; color: #315b3c; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+#accountMessage:not(:empty) { padding: 12px; border-radius: 8px; background: #edf4eb; overflow-wrap: anywhere; }
+#accountMessage[data-error="true"] { background: #fff0ee; color: #963c3c; }
+.profile-message:not(:empty) { margin: 2px 0 0; padding: 12px; border-radius: 8px; background: #edf4eb; color: #284d35; overflow-wrap: anywhere; }
+.profile-message[data-error="true"] { background: #fff0ee; color: #963c3c; }
+.back { display: block; margin-top: 24px; color: #315b3c; font-weight: 700; }
+.account-intro { max-width: 1160px; margin: 0 auto 30px; }
+.account-intro .eyebrow { margin-top: 48px; }
+.account-intro > p:last-child { margin-bottom: 0; }
+.profile-layout { max-width: 1160px; margin: auto; display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.account-summary { padding: 28px; border-radius: 16px; color: #fff; background: #315b3c; }
+.summary-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #ffffff20; font-size: 26px; }
+.account-summary .summary-label { margin: 25px 0 6px; color: #cfdfcc; font-size: .7rem; font-weight: 800; letter-spacing: .1em; }
+.account-summary strong { overflow-wrap: anywhere; }
+.account-summary p:not(.summary-label) { margin: 15px 0 26px; color: #e1ebe0; font-size: .9rem; }
+.summary-link { display: block; color: #fff; font-weight: 700; }
+.summary-signout { margin-top: 24px; padding: 9px 15px; border: 1px solid #ffffff99; border-radius: 8px; background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.profile-section { padding: clamp(24px, 4vw, 38px); border: 1px solid #dce8da; border-radius: 16px; background: #fff; box-shadow: 0 12px 36px #294f3508; }
+.section-kicker { margin: 0; color: #6a8a70; font-size: .7rem; letter-spacing: .1em; font-weight: 800; }
+.section-heading h2 { margin: 5px 0; color: #284d35; font-size: 1.5rem; }
+.section-heading p:last-child { margin: 0; }
+.profile-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; margin-top: 25px; }
+.profile-field { display: grid; gap: 8px; }
+.profile-field label { margin: 0; }
+.profile-field label span { color: #78917c; font-size: .75rem; font-weight: 500; }
+.profile-field-wide, .profile-actions { grid-column: 1 / -1; }
+.profile-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.profile-actions .primary { min-width: 160px; margin: 0; }
+#signedInView:not([hidden]) ~ .back { display: none; }
+@media (max-width: 700px) { .account-header { align-items: flex-start; } .header-return { font-size: .8rem; text-align: right; } .profile-layout { grid-template-columns: 1fr; } .profile-form { grid-template-columns: 1fr; } .profile-field-wide, .profile-actions { grid-column: auto; } .account-intro .eyebrow { margin-top: 30px; } .profile-actions .primary { width: 100%; } }
+[hidden] { display: none !important; }
+.donor-submissions { margin-top: 24px; padding: clamp(20px, 3vw, 32px); border: 1px solid #d6e5d4; border-radius: 16px; background: #fff; }
+.submissions-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.submissions-heading h2 { margin: 4px 0; color: #244d30; }
+.submissions-heading p { margin: 4px 0; }
+.submission-link { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 8px; background: #315b3c; color: #fff; font-weight: 700; text-decoration: none; }
+.submission-link:hover { background: #24482e; }
+.donor-submissions-list { list-style: none; padding: 0; margin: 0; }
+.donor-submissions-list li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 0; border-top: 1px solid #e1eadf; }
+.donor-submissions-list li div { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.donor-submissions-list li div span { color: #617765; font-size: .9rem; }
+.donor-submission-status { padding: 6px 11px; border-radius: 999px; background: #e5f0e2; color: #285438; font-weight: 700; font-size: .85rem; }
+@media (max-width: 600px) { .submission-link { width: 100%; } }
+.field-error { display: block; color: #a83d42; font-size: .82rem; line-height: 1.4; }
+.field-error:empty { display: none; }
+input[aria-invalid="true"] { border-color: #b54b50; background: #fffafa; }
+input[aria-invalid="true"]:focus-visible { outline-color: #d78586; }

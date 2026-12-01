@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Manage the authorized KBK administrator account and authentication settings."
+      content="Manage KBK administrator and donor accounts."
     />
     <meta name="robots" content="noindex, nofollow" />
-    <title>KBK Community Donation Tracking System — Administrator Account</title>
+    <title>KBK Community Donation Tracking System — User Management</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
-  <body data-page="dashboard" data-section="Administrator Account">
+  <body data-page="dashboard" data-section="User Management">
     <button
       class="sidebar-toggle"
       id="sidebarToggle"
@@ -76,8 +77,8 @@
         <section class="section-block">
           <div class="page-header compact">
             <div>
-              <h1>Administrator Account</h1>
-              <p>Your account credentials are managed by Supabase Authentication.</p>
+              <h1>User Management</h1>
+              <p>Review donor and administrator accounts securely.</p>
             </div>
           </div>
           <div class="account-warning alert alert-success"><strong>Administrator access only:</strong> Add an administrator using their email and a strong temporary password. Share the password securely.</div>
@@ -88,11 +89,21 @@
             <button class="btn btn-primary" type="submit">Add administrator</button>
             <p id="createAdminAccountStatus" role="status" aria-live="polite"></p>
           </form>
+          <div class="page-header compact project-list-header"><div><h2>Create a public user account</h2><p>Help someone create their own account with their permission. Use an email address they can access.</p></div></div>
+          <form id="createDonorAccountForm" class="admin-form-grid">
+            <div class="form-group"><label for="newDonorName">Full name</label><input class="form-control" id="newDonorName" autocomplete="name" maxlength="120" required /></div>
+            <div class="form-group"><label for="newDonorPhone">Contact number</label><input class="form-control" id="newDonorPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="e.g. 0917 123 4567" required /></div>
+            <div class="form-group"><label for="newDonorEmail">Email address</label><input class="form-control" id="newDonorEmail" type="email" maxlength="254" autocomplete="off" required /></div>
+            <div class="form-group"><label for="newDonorPassword">Password</label><input class="form-control" id="newDonorPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required /><small>At least 8 characters. Let the user choose it privately.</small></div>
+            <label><input id="newDonorConsent" type="checkbox" required /> I have the user's permission to create this account.</label>
+            <p>The user must confirm their email before signing in. We will try to send a confirmation email after creating the account.</p>
+            <button class="btn btn-primary" type="submit">Create public account</button><p id="createDonorAccountStatus" role="status" aria-live="polite"></p>
+          </form>
           <div class="page-header compact project-list-header">
             <div>
-              <h2>Administrator account</h2>
+              <h2>All user accounts</h2>
               <p>
-                Password resets and account deactivation are managed in Supabase.
+                Email status shows whether the address was confirmed. Administrators and staff are managed separately.
               </p>
             </div>
           </div>
@@ -109,16 +120,18 @@
             Import this browser's saved records
           </button>
           <p id="legacyImportStatus" class="report-message" role="status" aria-live="polite"></p>
+          <p id="accountListStatus" role="status" aria-live="polite">Loading accounts…</p>
           <div class="table-wrapper">
             <table>
               <thead>
                 <tr>
-                  <th>Account</th>
+                  <th>Name</th><th>Email</th><th>Contact</th><th>Account type</th><th>Account status</th><th>Email status</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody id="accountTableBody"></tbody>
             </table>
           </div>
+          <div class="action-group"><button type="button" class="btn btn-outline" id="accountPrevious">Previous</button><span id="accountPage">Page 1</span><button type="button" class="btn btn-outline" id="accountNext">Next</button></div>
           <div class="page-header compact project-list-header">
             <div>
               <h2>User Activity</h2>

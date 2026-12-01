@@ -1,0 +1,29 @@
+#pickupPanel { padding: clamp(22px, 3vw, 38px); color: #234c31; }
+#pickupPanel .pickup-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+#pickupPanel .pickup-heading h2 { margin: 6px 0; font-size: clamp(1.6rem, 3vw, 2rem); }
+#pickupPanel .pickup-heading p, #pickupPanel .pickup-step p { margin: 0; color: #55715d; line-height: 1.5; }
+#pickupPanel .pickup-kicker { color: #64866a; font-size: .72rem; font-weight: 800; letter-spacing: .1em; }
+#pickupPanel .pickup-heading-icon, #pickupPanel .pickup-step-number { display: inline-grid; place-items: center; flex: none; color: #315c3e; background: #dfeddd; font-weight: 800; }
+#pickupPanel .pickup-heading-icon { width: 48px; height: 48px; border-radius: 15px; font-size: 1.25rem; }
+#pickupPanel .pickup-guidance { display: flex; flex-direction: column; gap: 5px; margin: 24px 0 28px; padding: 16px 18px; border-left: 4px solid #8db995; border-radius: 8px; background: #edf5eb; line-height: 1.5; }
+#pickupPanel .pickup-step { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 20px; }
+#pickupPanel .pickup-step h3 { margin: 0 0 4px; font-size: 1.15rem; }
+#pickupPanel .pickup-step-number { width: 34px; height: 34px; border-radius: 50%; }
+#pickupPanel .pickup-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
+#pickupPanel .form-group { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+#pickupPanel .form-group small { color: #647e69; line-height: 1.4; }
+#pickupPanel .form-control { width: 100%; }
+#pickupPanel .form-control:disabled { color: #6b7e6e; background: #f0f2ed; cursor: not-allowed; }
+#pickupPanel .form-control[aria-invalid="true"] { border-color: #b13f4b; outline-color: #b13f4b; }
+#pickupPanel .pickup-error { color: #a22e3a; font-size: .86rem; font-weight: 650; }
+#pickupPanel .pickup-error:empty { display: none; }
+#pickupPanel .pickup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+#pickupPanel .pickup-actions .btn { min-height: 48px; }
+#pickupPanel .pickup-divider { height: 1px; background: #dbe6d9; margin: 32px 0; }
+#pickupPanel .pickup-result { margin-top: 20px; padding: 20px; border: 1px solid #cddfcd; border-radius: 12px; background: #f0f6ed; overflow-wrap: anywhere; }
+#pickupPanel .pickup-result h4 { margin: 0 0 8px; }
+#pickupPanel .pickup-video { display: block; width: min(100%, 520px); margin-top: 18px; border-radius: 12px; background: #142b1b; }
+#pickupPanel .pickup-video[hidden] { display: none; }
+#pickupPanel .pickup-status:not([hidden]) { margin: 20px 0 0; padding: 12px 15px; border-radius: 8px; background: #edf5eb; color: #285438; }
+#pickupPanel .pickup-status[data-error="true"] { background: #fff0ef; color: #922f38; }
+@media (max-width: 680px) { #pickupPanel .pickup-fields { grid-template-columns: 1fr; } #pickupPanel .pickup-actions .btn { flex: 1 1 100%; } }

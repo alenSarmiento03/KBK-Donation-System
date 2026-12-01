@@ -247,9 +247,7 @@ async function initializeSupabaseClient() {
     await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js");
   }
   if (!window.supabase?.createClient) throw new Error("Supabase client did not load.");
-  supabaseClient = window.supabase.createClient(projectUrl.origin, config.anonKey, {
-    auth: { experimental: { passkey: true } },
-  });
+  supabaseClient = window.supabase.createClient(projectUrl.origin, config.anonKey);
 }
 
 function cacheRemoteValue(key, value) {
@@ -982,14 +980,26 @@ function populateDonationDonorOptions(selectedValue = "", searchValue = "") {
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   select.innerHTML = [
     '<option value="">Select a donor</option>',
+    '<optgroup label="Existing donors">',
     ...donors.map(
       (donor) =>
         `<option value="${escapeHtml(String(donor.id))}">${escapeHtml(donor.name)} (#${escapeHtml(donor.id)})${donor.organization ? ` — ${escapeHtml(donor.organization)}` : ""}</option>`,
     ),
+    ...(donors.length ? [] : ['<option value="" disabled>No matching donors</option>']),
+    '</optgroup>',
+    '<optgroup label="Other options">',
     '<option value="__new__">Add a new donor</option>',
     '<option value="__anonymous__">Anonymous / identity not provided</option>',
+    '</optgroup>',
   ].join("");
-  select.value = selectedValue;
+  const selectionAvailable = !selectedValue || selectedValue.startsWith("__") || donors.some((donor) => String(donor.id) === selectedValue);
+  select.value = selectionAvailable ? selectedValue : "";
+  const hint = document.getElementById("donationDonorSearchHint");
+  if (hint) {
+    hint.textContent = query
+      ? `${donors.length} matching donor${donors.length === 1 ? "" : "s"}.${selectionAvailable ? "" : " Previous selection cleared; choose a donor."}`
+      : "Search existing donors, then select one below.";
+  }
   updateDonationDonorFields();
 }
 
@@ -1009,6 +1019,16 @@ function updateDonationDonorFields() {
   if (isAnonymous) recognition.checked = false;
 }
 
+function handleDonationDonorSelection() {
+  const selection = document.getElementById("donorSelection");
+  const search = document.getElementById("donationDonorSearch");
+  const nameInput = document.getElementById("donorName");
+  if (selection?.value === "__new__" && search?.value.trim() && nameInput && !nameInput.value.trim()) {
+    nameInput.value = search.value.trim();
+  }
+  updateDonationDonorFields();
+}
+
 function migrateDonationDonorLinks() {
   if (getUserRole() !== "admin") return;
   const donors = getDonors();
@@ -1023,7 +1043,7 @@ function migrateDonationDonorLinks() {
   if (changed) saveDonations(donations);
 }
 
-function resolveDonationDonor(selection, enteredName) {
+async function resolveDonationDonor(selection, enteredName) {
   if (selection === "__anonymous__") {
     return { donorId: null, donor: "Anonymous Donor", anonymous: true };
   }
@@ -1055,7 +1075,7 @@ function resolveDonationDonor(selection, enteredName) {
       status: "active",
       lastDonation: "",
     };
-    saveDonors([...donors, donor]);
+    await saveConfirmedList(DONOR_KEY, [...donors, donor]);
     document.getElementById("donationDonorSearch").value = "";
     populateDonationDonorOptions(String(donor.id));
     return { donorId: donor.id, donor: donor.name, anonymous: false };
@@ -1070,6 +1090,15 @@ function resolveDonationDonor(selection, enteredName) {
 
 function saveDonations(list) {
   if (!supabaseClient || !supabaseUser) throw new Error("Reconnect and sign in before saving donations.");
+  const currentBalances = calculateDonationBalances(getDonations(), getDistributions());
+  const nextBalances = calculateDonationBalances(list, getDistributions());
+  if (nextBalances.cashAvailable < -0.001 && nextBalances.cashAvailable < currentBalances.cashAvailable - 0.001)
+    throw new Error("This change would reduce verified cash below the amount already distributed.");
+  for (const item of nextBalances.items) {
+    const previous = currentBalances.items.find((entry) => entry.key === item.key);
+    if (item.available < -0.000001 && item.available < (previous?.available ?? 0) - 0.000001)
+      throw new Error(`This change would reduce ${item.name} below the quantity already distributed.`);
+  }
   const cleanedDonations = list.map((donation) => {
     const cleanDonation = { ...donation };
     delete cleanDonation.trackingCode;
@@ -1156,7 +1185,7 @@ async function openExpenseReceipt(path) {
   try {
     const { data, error } = await supabaseClient.storage
       .from(DONATION_RECEIPTS_BUCKET)
-      .createSignedUrl(path, 60, { download: true });
+      .createSignedUrl(path, 60);
     if (error) throw new Error(error.message);
     receiptWindow.location.replace(data.signedUrl);
   } catch (error) {
@@ -1190,7 +1219,7 @@ function createDonationAcknowledgement(donation) {
     hour: "numeric",
     minute: "2-digit",
   });
-  const logoUrl = new URL("../photo.png/kbk-community-emblem-optimized.jpg", document.baseURI).href;
+  const logoUrl = new URL("../photo.png/kbk-receipt-logo.png", document.baseURI).href;
   const receiptHtml = `<!doctype html>
 <html lang="en">
 <head>
@@ -1208,7 +1237,7 @@ function createDonationAcknowledgement(donation) {
         .receipt:after { content: ""; position: absolute; z-index: 0; width: 250px; height: 250px; right: -130px; top: 180px; border: 24px solid #eaf3ec; border-radius: 50%; pointer-events: none; }
         .receipt > * { position: relative; z-index: 1; }
         .brand { display: flex; align-items: center; gap: 18px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
-        .brand img { width: 76px; height: 76px; object-fit: contain; border-radius: 12px; }
+        .brand img { width: 76px; height: 76px; flex: 0 0 76px; object-fit: contain; border-radius: 12px; }
         .brand h1 { margin: 0; color: var(--deep-green); font-size: 21px; line-height: 1.25; }
         .brand p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
         .title-row { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; padding: 30px 0 22px; }
@@ -1354,6 +1383,14 @@ function saveBeneficiaries(list) {
 }
 
 async function saveDistributionRecords(list) {
+  const balances = calculateDonationBalances(getDonations(), list);
+  const unknownCount = (entries) => entries.filter((item) => ["distributed", "completed"].includes(String(item.status).toLowerCase()) &&
+    !(item.kind === "cash" && Number(item.cashAmount) > 0) &&
+    !(item.kind === "in-kind" && item.itemName && item.itemUnit && Number(item.itemQuantity) > 0)).length;
+  if (unknownCount(list) > 0 && unknownCount(list) >= unknownCount(getDistributions())) throw new Error("Classify older completed distributions before recording further changes.");
+  if (balances.cashAvailable < -0.001) throw new Error("Cash distribution exceeds verified available cash.");
+  const insufficient = balances.items.find((item) => item.available < -0.000001);
+  if (insufficient) throw new Error(`Not enough ${insufficient.name} (${insufficient.unit}) is available.`);
   // Retire legacy mirrored history before changing its source. Either save can safely be retried.
   const stored = readStoredList(BENEFICIARY_KEY, "beneficiaries", DEFAULT_BENEFICIARIES);
   const manual = manualBeneficiaryRecords(stored, getDistributions());
@@ -1605,6 +1642,53 @@ function formatInKindTotals(donations) {
 }
 
 /* ---------- STATS ---------- */
+// Allocations describe plans and must not be deducted a second time. Only
+// explicitly classified delivered distributions affect these balances.
+function calculateDonationBalances(donations, distributions) {
+  const confirmed = donations.filter((donation) =>
+    ["verified", "allocated", "distributed", "completed"].includes(String(donation.status).toLowerCase()));
+  const toCents = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : 0;
+  };
+  const cashReceived = confirmed.filter((item) => item.type === "cash")
+    .reduce((sum, item) => sum + toCents(item.amount), 0);
+  const stock = new Map();
+  let cashNeedsReview = false;
+  let itemNeedsReview = false;
+  const keyFor = (name, unit) => `${String(name).trim().toLocaleLowerCase()}|${String(unit).trim().toLocaleLowerCase()}`;
+  for (const donation of confirmed.filter((item) => item.type === "in-kind")) {
+    if (!donation.item || !donation.unit || !Number.isFinite(Number(donation.quantity)) || Number(donation.quantity) <= 0) { itemNeedsReview = true; continue; }
+    const item = normalizeInKindDonation(donation);
+    if (!item.item || !item.unit || !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0) continue;
+    const key = keyFor(item.item, item.unit);
+    const existing = stock.get(key) || { key, name: item.item, unit: item.unit, received: 0, distributed: 0, planned: 0 };
+    existing.received = Math.round((existing.received + Number(item.quantity)) * 1000) / 1000;
+    stock.set(key, existing);
+  }
+  let cashDistributed = 0;
+  let cashPlanned = 0;
+  for (const item of distributions) {
+    const state = String(item.status || "").toLowerCase();
+    const delivered = ["distributed", "completed"].includes(state);
+    if (!delivered && state !== "planned") continue;
+    if (item.kind === "cash" && Number.isFinite(Number(item.cashAmount)) && Number(item.cashAmount) > 0) {
+      if (delivered) cashDistributed += toCents(item.cashAmount);
+      else cashPlanned += toCents(item.cashAmount);
+    } else if (item.kind === "in-kind" && item.itemName && item.itemUnit && Number.isFinite(Number(item.itemQuantity)) && Number(item.itemQuantity) > 0) {
+      const key = keyFor(item.itemName, item.itemUnit);
+      const entry = stock.get(key) || { key, name: item.itemName, unit: item.itemUnit, received: 0, distributed: 0, planned: 0 };
+      const column = delivered ? "distributed" : "planned";
+      entry[column] = Math.round((entry[column] + Number(item.itemQuantity)) * 1000) / 1000;
+      stock.set(key, entry);
+    } else if (delivered) { cashNeedsReview = true; itemNeedsReview = true; }
+  }
+  return { cashReceived: cashReceived / 100, cashDistributed: cashDistributed / 100,
+    cashPlanned: cashPlanned / 100, cashAvailable: (cashReceived - cashDistributed) / 100,
+    cashNeedsReview, itemNeedsReview, needsReview: cashNeedsReview || itemNeedsReview,
+    items: [...stock.values()].map((item) => ({ ...item, available: Math.round((item.received - item.distributed) * 1000) / 1000 })) };
+}
+
 function computeStats(list = getDonations()) {
   const totalCash = list
     .filter((d) => d.type === "cash")
@@ -1645,14 +1729,14 @@ function computePublicStats(donations) {
         : 0),
     0,
   );
-  const used = getExpenses()
-    .filter((expense) => expense.verified === true)
-    .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  const balances = calculateDonationBalances(verifiedDonations, getDistributions());
+  const used = balances.cashDistributed;
   const beneficiaries = getBeneficiaries();
   return {
     totalCash,
     allocated,
     used,
+    cashBalanceKnown: !balances.cashNeedsReview && balances.cashAvailable >= 0,
     beneficiariesHelped: beneficiaries.filter((item) => item.assistance.length > 0).length,
     activeProjects: getProjects().filter(
       (project) => String(project.status).toLowerCase() === "active",
@@ -1738,6 +1822,7 @@ function renderPublicPage() {
   );
   const stats = computeStats(publicDonations);
   const publicStats = computePublicStats(publicDonations);
+  const balances = calculateDonationBalances(publicDonations, getDistributions());
 
   setText("publicTotal", peso(stats.totalCash));
   setText("publicCashTotal", peso(stats.totalCash));
@@ -1751,9 +1836,13 @@ function renderPublicPage() {
   const beneficiariesHelped = publicBeneficiariesHelped ?? publicStats.beneficiariesHelped;
   setText("publicBeneficiaries", beneficiariesHelped);
   setText("publicAllocated", peso(publicStats.allocated));
-  setText("publicUsed", peso(publicStats.used));
+  setText("publicUsed", publicStats.cashBalanceKnown ? peso(publicStats.used) : "Under review");
+  setText("publicAvailableCash", publicStats.cashBalanceKnown ? peso(publicStats.totalCash - publicStats.used) : "Under review");
+  setText("publicBalanceNote", publicStats.cashBalanceKnown ? "Only distributed or completed cash assistance is deducted. Allocations are shown separately." : "Some older distributions need review before a cash balance can be shown.");
   setText("publicHelped", beneficiariesHelped);
   setText("publicProjects", publicStats.activeProjects);
+  const publicItems = document.getElementById("publicItemBalances");
+  if (publicItems) publicItems.innerHTML = balances.items.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(String(item.received))} ${escapeHtml(item.unit)}</td><td>${balances.itemNeedsReview ? "Under review" : `${escapeHtml(String(item.distributed))} ${escapeHtml(item.unit)}`}</td><td>${balances.itemNeedsReview ? "Under review" : `${escapeHtml(String(item.available))} ${escapeHtml(item.unit)}`}</td></tr>`).join("") || `<tr><td colspan="4" class="empty-table">${balances.itemNeedsReview ? "Item quantities are under review." : "No verified item quantities recorded."}</td></tr>`;
 
   const totalCash = publicStats.totalCash;
   [
@@ -1763,7 +1852,8 @@ function renderPublicPage() {
     const percentage = totalCash > 0 ? (amount / totalCash) * 100 : 0;
     const progress = document.getElementById(progressId);
     if (progress) progress.value = Math.min(percentage, 100);
-    setText(percentId, `${Number.isInteger(percentage) ? percentage : percentage.toFixed(1)}%`);
+    setText(percentId, progressId === "publicUsedProgress" && !publicStats.cashBalanceKnown ? "" : `${Number.isInteger(percentage) ? percentage : percentage.toFixed(1)}%`);
+    if (progress && progressId === "publicUsedProgress") progress.hidden = !publicStats.cashBalanceKnown;
   });
   renderPublicImpact(publicDonations);
   renderPublicCampaignProgress(publicDonations);
@@ -1812,11 +1902,12 @@ function renderPublicCampaignProgress(donations) {
     campaigns
       .map(
         (project) => `
-        <article class="impact-card">
+        <article class="impact-card campaign-donation-card">
             <span class="badge badge-success">Active campaign</span>
             <h3>${escapeHtml(project.name)}</h3>
             <p>${escapeHtml(project.description || "Community project or activity.")}</p>
             ${publicCampaignProgressMarkup(project, donations)}
+            <div class="campaign-donation-action"><a class="campaign-donate-button" href="donation-submit.html">Donate <span aria-hidden="true">→</span></a><span>Tell KBK which campaign you want to support when your donation is reviewed.</span></div>
         </article>
     `,
       )
@@ -1868,25 +1959,21 @@ function renderPublicProjectTransparency(donations) {
         (sum, donation) => sum + Number(donation.amount || 0),
         0,
       );
-      const funding = getProjectFundingSummary(project.id, donations);
-      const projectExpenses = funding.verifiedExpenses;
-      const allocated = funding.allocated;
-      if (received === 0 && allocated === 0 && projectExpenses === 0) return "";
+      const allocated = getProjectFundingSummary(project.id, donations).allocated;
+      if (received === 0 && allocated === 0) return "";
       return `<article class="impact-card project-transparency-card">
             <h3>${escapeHtml(project.name)}</h3>
             <p>${escapeHtml(project.description || "Community project or activity.")}</p>
             <dl class="project-fund-summary">
                 <div><dt>Verified donations received</dt><dd>${peso(received)}</dd></div>
                 <div><dt>Funds allocated</dt><dd>${peso(allocated)}</dd></div>
-                <div><dt>Verified expenses</dt><dd>${peso(projectExpenses)}</dd></div>
-                <div><dt>Allocated balance after verified expenses</dt><dd>${peso(allocated - projectExpenses)}</dd></div>
             </dl>
         </article>`;
     })
     .filter(Boolean);
   container.innerHTML =
     cards.join("") ||
-    '<p class="empty-table">Project funding details will appear when verified project donations, allocations, or expenses are recorded.</p>';
+    '<p class="empty-table">Project funding details will appear when verified project donations or allocations are recorded.</p>';
 }
 
 function renderPublicNeeds() {
@@ -2235,33 +2322,20 @@ function renderPublicImpact(donations) {
   const distributions = getDistributions().filter((distribution) =>
     ["distributed", "completed"].includes(String(distribution.status).toLowerCase()),
   );
-  const expenses = getExpenses().filter((expense) => expense.verified === true);
   const cards = projects
     .map((project) => {
       const projectDonations = donations.filter(
         (donation) => Number(donation.projectId) === Number(project.id),
       );
-      const projectExpenses = expenses.filter(
-        (expense) => Number(expense.projectId) === Number(project.id),
-      );
       const projectDistributions = distributions.filter(
         (distribution) => Number(distribution.projectId) === Number(project.id),
       );
-      if (!projectDonations.length && !projectExpenses.length && !projectDistributions.length)
+      if (!projectDonations.length && !projectDistributions.length)
         return "";
 
       const donatedCash = projectDonations
         .filter((donation) => donation.type === "cash")
         .reduce((sum, donation) => sum + Number(donation.amount || 0), 0);
-      const usedAmount = projectExpenses.reduce(
-        (sum, expense) => sum + Number(expense.amount || 0),
-        0,
-      );
-      const beneficiaryCount = new Set(
-        projectDistributions
-          .filter((distribution) => distribution.beneficiaryId != null)
-          .map((distribution) => String(distribution.beneficiaryId)),
-      ).size;
       const outcomes = projectDistributions
         .map((distribution) => {
           const quantity = publicDistributionQuantity(distribution.quantity);
@@ -2274,15 +2348,13 @@ function renderPublicImpact(donations) {
             <ol class="impact-flow">
                 <li><strong>${peso(donatedCash)}</strong><span>linked cash donations</span></li>
                 <li><strong>${projectDistributions.length}</strong><span>recorded distributions</span>${outcomes ? `<ul class="impact-outcomes">${outcomes}</ul>` : '<span class="muted-text">No distribution outcomes recorded yet.</span>'}</li>
-                <li><strong>${beneficiaryCount}</strong><span>unique beneficiaries in recorded distributions</span></li>
             </ol>
-            <p class="impact-expenses">Verified project expenses: <strong>${peso(usedAmount)}</strong></p>
         </article>`;
     })
     .filter(Boolean);
   container.innerHTML =
     cards.join("") ||
-    '<p class="empty-table">Project-linked impact will appear when donations, expenses, or completed distributions are recorded.</p>';
+    '<p class="empty-table">Project-linked impact will appear when donations or completed distributions are recorded.</p>';
 }
 
 function renderPublicDistributions() {
@@ -2380,80 +2452,6 @@ function handlePublicAssistanceSubmit(event) {
   void submitPublicAssistanceRequest(event);
 }
 
-function readIdName(text) {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const fields = {};
-  const label = /^(?:(?:apelyido|mga pangalan|pangalan|gitnang apelyido)\s*\/\s*)?(full name|last name|surname|given names?|first names?|middle name|name)\b\s*[:.-]?\s*(.*)$/i;
-  for (const [index, line] of lines.entries()) {
-    const match = line.match(label);
-    if (!match) continue;
-    const value = (match[2] || lines[index + 1] || "").trim();
-    if (!value || label.test(value) || /\b(address|date|birth|sex|nationality|signature|expiry)\b/i.test(value)) continue;
-    if (/^[\p{L}\p{M}][\p{L}\p{M} .,'’-]{0,119}$/u.test(value))
-      fields[match[1].toLowerCase().replace(/s$/, "")] = value;
-  }
-  const given = fields["given name"] || fields["first name"];
-  const family = fields.surname || fields["last name"];
-  const name = fields["full name"] || fields.name ||
-    (given && family ? [given, fields["middle name"], family].filter(Boolean).join(" ") : "");
-  return name.length <= 120 ? name : "";
-}
-
-function initializeIdScan() {
-  const fileInput = document.getElementById("representativeIdPhoto");
-  if (!fileInput) return;
-  const status = document.getElementById("idScanStatus");
-  const apply = document.getElementById("applyScannedName");
-  const field = document.getElementById("representativeName");
-  let candidate = "";
-  let scan = 0;
-  function clear() {
-    scan++;
-    candidate = "";
-    apply.hidden = true;
-    status.textContent = "";
-  }
-  fileInput.form.addEventListener("reset", clear);
-  apply.addEventListener("click", () => {
-    if (!candidate) return;
-    field.value = candidate;
-    clear();
-    status.textContent = "Name added. Check the spelling before submitting.";
-    field.focus();
-  });
-  fileInput.addEventListener("change", async () => {
-    clear();
-    const current = scan;
-    const file = fileInput.files[0];
-    fileInput.value = "";
-    if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-        !file.size || file.size > MAX_UPLOAD_BYTES) {
-      status.textContent = "Choose a JPEG, PNG or WebP photo up to 30 MB, or type the name.";
-      return;
-    }
-    fileInput.disabled = true;
-    status.textContent = "Reading the name on your device…";
-    let worker;
-    try {
-      if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js");
-      worker = await window.Tesseract.createWorker("eng");
-      if (scan !== current) return;
-      const { data } = await worker.recognize(file);
-      if (scan !== current) return;
-      candidate = readIdName(data.text);
-      status.textContent = candidate ? `Name read from ID: ${candidate}. Check it against the photo.`
-        : "Could not identify a labeled name. Type the full name or try a clearer photo.";
-      apply.hidden = !candidate;
-    } catch {
-      if (scan === current) status.textContent = "The scan could not finish. Type the name or try another photo.";
-    } finally {
-      fileInput.disabled = false;
-      if (worker) await worker.terminate();
-    }
-  });
-}
-
 async function submitPublicAssistanceRequest(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2470,17 +2468,30 @@ async function submitPublicAssistanceRequest(event) {
       ? ""
       : "Enter a valid email address or phone number.",
   );
+  const representativeInput = form.querySelector("#representativeName");
+  const officeInput = form.querySelector("#requestName");
+  const quantityInput = form.querySelector("#requestQuantity");
+  representativeInput.setCustomValidity((representativeInput.value.trim().match(/\p{L}/gu) || []).length >= 2 ? "" : "Enter the representative's name using at least two letters.");
+  officeInput.setCustomValidity((officeInput.value.trim().match(/\p{L}/gu) || []).length >= 2 ? "" : "Enter a valid LGU office or department.");
+  const quantity = quantityInput.value.trim();
+  const quantityMatch = quantity.match(/^(\d+(?:\.\d+)?)(?:\s*[\p{L}][\p{L}\s.-]*)?$/u);
+  quantityInput.setCustomValidity(quantityMatch && Number(quantityMatch[1]) > 0 ? "" : "Enter a quantity greater than zero, for example 20 packs or 10 kg.");
   message.dataset.error = "false";
   if (!form.reportValidity()) return;
 
   const representative = form.querySelector("#representativeName").value.trim();
+  const itemChoice = form.querySelector("#requestItemChoice");
+  const specificItem = itemChoice && itemChoice.value !== "__other__"
+    ? itemChoice.value.trim() : form.querySelector("#requestSpecificItem").value.trim();
   const details = form.querySelector("#requestDescription").value.trim();
-  const description = `Representative: ${representative}\n${details}`;
-  if (!representative || details.length < 10 || description.length > 1500) {
+  const category = form.closest("#categoryAssistancePanel") ? selectedCategory : null;
+  const description = `Representative: ${representative}\n${category ? `Selected program: ${category}\n` : ""}Requested item or assistance: ${specificItem}\n${details}`;
+  if (!representative || !specificItem || details.length < 10 || description.length > 1500) {
     message.dataset.error = "true";
     message.textContent = !representative ? "Enter the representative’s full name." :
+      !specificItem ? "Enter the specific item or assistance needed." :
       details.length < 10 ? "Describe the request in at least 10 characters." :
-      `Shorten the request by ${description.length - 1500} characters to include the representative’s name.`;
+      `Shorten the request by ${description.length - 1500} characters to include the representative and requested item.`;
     return;
   }
   const request = {
@@ -2520,9 +2531,15 @@ async function submitPublicAssistanceRequest(event) {
   form.setAttribute("aria-busy", "true");
   message.textContent = "Submitting your request securely…";
   try {
+    const donorClient = window.supabase.createClient(window.KBK_SUPABASE_CONFIG.url, window.KBK_SUPABASE_CONFIG.anonKey, { auth: { storageKey: "kbk-donor-auth", detectSessionInUrl: false } });
+    const { data: donorSession, error: donorSessionError } = await donorClient.auth.getSession();
+    if (donorSessionError) throw new Error("Unable to check your account. Please sign in again or try later.");
+    const donorToken = donorSession?.session?.access_token;
     const { error } = await supabaseClient.functions.invoke("public-submit", {
+      ...(donorToken ? { headers: { Authorization: `Bearer ${donorToken}` } } : {}),
       body: {
         type: "assistance",
+        account_required: Boolean(donorToken),
         token: turnstileToken,
         request: {
           requester_name: request.name || null,
@@ -2542,6 +2559,8 @@ async function submitPublicAssistanceRequest(event) {
         ),
       );
     form.reset();
+    if (category) updateCategoryAssistanceForm(category);
+    else updateStandaloneAssistanceItems("");
     message.dataset.error = "false";
     message.textContent =
       "Your request was sent to KBK. An administrator will review it; contact KBK directly if you need urgent help.";
@@ -2737,13 +2756,18 @@ async function submitPublicFeedback(event) {
       ? ""
       : "Enter a valid email address or phone number.",
   );
+  const subjectChoice = document.getElementById("feedbackSubject");
+  const otherSubject = document.getElementById("feedbackOtherSubject");
+  const feedbackMessage = document.getElementById("feedbackMessage");
+  if (otherSubject) otherSubject.setCustomValidity(subjectChoice.value === "__other__" && otherSubject.value.trim().length < 3 ? "Enter a subject of at least 3 characters." : "");
+  feedbackMessage.setCustomValidity(feedbackMessage.value.trim().length >= 10 ? "" : "Enter a message of at least 10 characters.");
   status.dataset.error = "false";
   if (!form.reportValidity()) return;
 
   const entry = {
     name: document.getElementById("feedbackName").value.trim(),
     contact,
-    subject: document.getElementById("feedbackSubject").value.trim(),
+    subject: subjectChoice.value === "__other__" ? otherSubject.value.trim() : subjectChoice.value.trim(),
     message: document.getElementById("feedbackMessage").value.trim(),
   };
   if (
@@ -2794,6 +2818,7 @@ async function submitPublicFeedback(event) {
         ),
       );
     form.reset();
+    if (otherSubject) { otherSubject.required = false; document.getElementById("feedbackOtherSubjectGroup").hidden = true; }
     status.dataset.error = "false";
     status.textContent = "Your message was saved in KBK’s shared admin inbox.";
   } catch (error) {
@@ -3196,7 +3221,7 @@ function renderSiteNavigation() {
     const stylesheet = document.createElement("link");
     stylesheet.id = "publicNavigationStyles";
     stylesheet.rel = "stylesheet";
-    stylesheet.href = "../css/public-navigation.css?v=20261127";
+    stylesheet.href = "../css/public-navigation.css?v=20261130-2";
     document.head.append(stylesheet);
     const polish = document.createElement("link");
     polish.id = "publicPolishStyles";
@@ -3372,7 +3397,7 @@ function renderSiteNavigation() {
           "requests",
           "Private messages",
         ],
-        ["Accounts", "accounts.html", "donors", "Administrator accounts"],
+        ["User Management", "accounts.html", "donors", "Manage user accounts"],
         ["Reports", "reports.html", "reports", "Review donation, assistance, and expense reports."],
         [
           "Public Transparency",
@@ -3474,9 +3499,17 @@ function insertAdminPageChrome(section) {
             </div>
             </details>
             <a class="admin-profile-link" href="accounts.html"><span class="admin-profile-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><span>${escapeHtml(currentUser)}</span></a>
-            <a class="admin-context-logout" href="login.html?loggedOut=1"><i data-lucide="log-out" aria-hidden="true"></i><span>Logout</span></a>
+            <time class="admin-context-clock" aria-label="Current time"></time>
         </div>`;
   main.prepend(contextBar);
+  const clock = contextBar.querySelector(".admin-context-clock");
+  const updateClock = () => {
+    const now = new Date();
+    clock.dateTime = now.toISOString();
+    clock.textContent = now.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", hour12: true });
+  };
+  updateClock();
+  setInterval(updateClock, 1000);
 }
 
 function insertAdminPageGuide() {
@@ -3556,7 +3589,7 @@ function insertAdminPageGuide() {
       tips: [
         "Choose the right project and add a clear description.",
         "Check receipts before verifying an expense.",
-        "Only verified expenses appear in public summaries.",
+        "Expense details are restricted to administrators.",
       ],
     },
     "reports.html": {
@@ -3570,7 +3603,7 @@ function insertAdminPageGuide() {
     "admin-transparency.html": {
       summary: "Review the totals shown on the public page.",
       tips: [
-        "Check donations, allocations, and verified expenses.",
+        "Check donations, allocations, and distribution totals.",
         "Open Public View to see what visitors see.",
         "Private contact details are not shown.",
       ],
@@ -3885,11 +3918,40 @@ function updateCategoryAssistanceForm(category) {
   const heading = panel.querySelector("#categoryAssistanceHeading");
   const intro = panel.querySelector("#categoryAssistanceIntro");
   const type = panel.querySelector("#requestType");
+  const choice = panel.querySelector("#requestItemChoice");
+  const otherGroup = panel.querySelector("#requestOtherItemGroup");
+  const other = panel.querySelector("#requestSpecificItem");
   const description = panel.querySelector("#requestDescription");
   if (heading) heading.textContent = `Request ${category} assistance`;
   if (intro) intro.textContent = `Send a ${category} assistance request directly to KBK administrators for review.`;
   if (type) type.value = requestType;
+  if (choice) {
+    const options = {
+      "Feeding Program": ["Rice", "Vegetables", "Food packs", "Canned goods"],
+      "Education Fund": ["School supplies", "Books", "School bags"],
+      "Medical Assistance": ["Medical supplies", "Medical consultation", "Medicines"],
+      "Fiesta Project": ["Rice", "Vegetables", "Food packs", "Supplies"],
+      Hygiene: ["Soap", "Hygiene kits", "Toothbrushes", "Toothpaste"],
+      Other: [],
+    }[category] || [];
+    choice.innerHTML = '<option value="">Select an item</option>' + options.map((item) => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join("") + '<option value="__other__">Others</option>';
+  }
+  if (otherGroup) otherGroup.hidden = true;
+  if (other) { other.value = ""; other.required = false; }
   if (description) description.placeholder = `Describe the ${category.toLowerCase()} support your LGU needs.`;
+}
+
+function updateStandaloneAssistanceItems(type) {
+  const form = document.getElementById("publicAssistanceForm");
+  if (!form || form.closest("#categoryAssistancePanel")) return;
+  const choice = form.querySelector("#requestItemChoice");
+  if (!choice) return;
+  const options = { Food: ["Rice", "Vegetables", "Food packs", "Canned goods", "Drinking water"], Education: ["School supplies", "Books", "School bags"], Medical: ["Medical supplies", "Medical consultation", "Medicines"], Emergency: ["Food packs", "Drinking water", "Hygiene kits", "Blankets"], Other: [] }[type] || [];
+  choice.innerHTML = '<option value="">Select an item</option>' + options.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join("") + '<option value="__other__">Others</option>';
+  const other = form.querySelector("#requestSpecificItem");
+  const group = form.querySelector("#requestOtherItemGroup");
+  if (group) group.hidden = true;
+  if (other) { other.value = ""; other.required = false; }
 }
 
 /* ---------- RENDER: ADMIN DASHBOARD ---------- */
@@ -4062,6 +4124,15 @@ function renderAdminOverview() {
   setText("totalDonations", list.length);
   setText("totalCashReceived", peso(totalCash));
   setText("totalDonatedItems", formatInKindTotals(verifiedDonations));
+  const balances = calculateDonationBalances(list, getDistributions());
+  setText("balanceCashReceived", peso(balances.cashReceived));
+  setText("balanceCashAllocated", peso(verifiedDonations.filter((item) => item.type === "cash").reduce((sum, item) => sum + (Array.isArray(item.allocations) ? item.allocations.reduce((total, allocation) => total + (Number(allocation.amount) || 0), 0) : 0), 0)));
+  setText("balanceCashPlanned", peso(balances.cashPlanned));
+  setText("balanceCashDistributed", balances.cashNeedsReview ? "Under review" : peso(balances.cashDistributed));
+  setText("balanceCashAvailable", balances.cashNeedsReview || balances.cashAvailable < 0 ? "Under review" : peso(balances.cashAvailable));
+  setText("balanceReviewNotice", balances.needsReview ? "Some older distributions need classification before balances can be confirmed." : "Balances are based on verified donations and recorded deliveries.");
+  const itemBalances = document.getElementById("donatedItemBalances");
+  if (itemBalances) itemBalances.innerHTML = balances.items.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(String(item.received))} ${escapeHtml(item.unit)}</td><td>${escapeHtml(String(item.planned))} ${escapeHtml(item.unit)}</td><td>${balances.itemNeedsReview ? "Under review" : `${escapeHtml(String(item.distributed))} ${escapeHtml(item.unit)}`}</td><td>${balances.itemNeedsReview ? "Under review" : `${escapeHtml(String(item.available))} ${escapeHtml(item.unit)}`}</td></tr>`).join("") || `<tr><td colspan="5" class="empty-table">${balances.itemNeedsReview ? "Item quantities are under review." : "No verified item quantities recorded."}</td></tr>`;
   setText("donorCount", computeStats(verifiedDonations).uniqueDonors);
   setText("pendingVerificationCount", pendingCount);
   setText("recentActivityCount", activities.length);
@@ -4688,7 +4759,7 @@ async function handleFormSubmit(e) {
   try {
     Object.assign(
       data,
-      resolveDonationDonor(donorSelection, document.getElementById("donorName").value),
+      await resolveDonationDonor(donorSelection, document.getElementById("donorName").value),
     );
     data.publicRecognition = data.anonymous ? false : data.publicRecognition;
     targetId = editingId || await advanceDonationReference(list, true);
@@ -4921,13 +4992,6 @@ function renderDonorTable() {
     return;
   }
 
-  const currentSelection = document.getElementById("donorId")?.value || "";
-  if (currentSelection) {
-    showDonorProfile(currentSelection);
-  } else {
-    showDonorProfile(donors[0].id);
-  }
-
   tbody.querySelectorAll("[data-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const donorId = btn.dataset.donorId;
@@ -4939,9 +5003,8 @@ function renderDonorTable() {
         populateDonorForm(donor);
       } else if (action === "view") {
         showDonorProfile(donor.id);
-        document
-          .getElementById("donorProfileCard")
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById("donorProfileOverlay")?.classList.add("active");
+        document.getElementById("donorProfileClose")?.focus();
       } else if (action === "toggle") {
         toggleDonorStatus(donor.id);
       } else if (action === "delete") {
@@ -5127,7 +5190,8 @@ function showDonorProfile(donorId) {
     return matches.length > 1 && matches.some((match) => match.id === donor.id);
   }) : [];
   profileCard.innerHTML = `
-        <div class="profile-row"><strong>Name</strong><span>${escapeHtml(donor.name)}</span></div>
+        <div class="beneficiary-detail-name"><span>DONOR</span><h3>${escapeHtml(donor.name)}</h3><p>${escapeHtml(donor.type)}</p></div>
+        <div class="beneficiary-detail-grid">
         <div class="profile-row"><strong>Type</strong><span>${escapeHtml(donor.type)}</span></div>
         <div class="profile-row"><strong>Contact</strong><span>${escapeHtml(donor.phone || "—")}</span></div>
         <div class="profile-row"><strong>Email</strong><span>${escapeHtml(donor.email || "—")}</span></div>
@@ -5135,6 +5199,7 @@ function showDonorProfile(donorId) {
         <div class="profile-row"><strong>Status</strong><span><span class="badge-${donor.status === "active" ? "active" : "inactive"}">${capitalize(donor.status || "active")}</span></span></div>
         <div class="profile-row"><strong>Verified Cash Given</strong><span>${peso(totalContribution)}</span></div>
         <div class="profile-row"><strong>Donation Count</strong><span>${donations.length}</span></div>
+        </div>
         <h3 class="history-heading">Donation History</h3>
         ${donationHistory ? `<ul class="history-list">${donationHistory}</ul>` : '<p class="muted-text">No donations recorded for this donor yet.</p>'}
         ${needsReview.length ? `<h3 class="history-heading">Confirm donor identity</h3><p>These records match more than one donor. Link a record only after checking its details.</p><ul class="history-list">${needsReview.map((item) => `<li><strong>${escapeHtml(donationReference(item.id))}</strong><span>${item.type === "cash" ? peso(item.amount) : escapeHtml(formatInKindDonation(item))} · ${formatDate(item.date)}</span><button type="button" class="btn btn-outline btn-xs" data-link-donation="${Number(item.id)}">Link to profile #${escapeHtml(donor.id)}</button></li>`).join("")}</ul>` : ""}
@@ -5246,7 +5311,9 @@ function renderBeneficiaryTable() {
     `,
       )
       .join("") ||
-    '<tr><td colspan="6" class="empty-table">No beneficiaries match your search.</td></tr>';
+    (search
+      ? '<tr><td colspan="6" class="empty-table beneficiary-empty"><strong>No matching beneficiaries</strong><span>Try another name, type, or location.</span></td></tr>'
+      : '<tr><td colspan="6" class="empty-table beneficiary-empty"><strong>No beneficiaries yet</strong><span>Select Add Beneficiary to create your first record.</span></td></tr>');
 
   tbody.querySelectorAll("[data-beneficiary-action]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -5264,18 +5331,23 @@ function showBeneficiaryProfile(id) {
   const beneficiary = getBeneficiaries().find((item) => item.id === id);
   const profile = document.getElementById("beneficiaryProfile");
   if (!beneficiary || !profile) return;
+  document.getElementById("beneficiaryProfileOverlay")?.classList.add("active");
   const history = beneficiary.assistance
     .map((item, index) => ({ ...item, historyIndex: index }))
+    .filter((item) => item.distributionId == null)
     .sort((a, b) => b.date.localeCompare(a.date));
-  const planned = getDistributions().filter((item) =>
-    Number(item.beneficiaryId) === Number(id) && String(item.status).toLowerCase() === "planned");
+  const distributions = getDistributions().filter((item) => Number(item.beneficiaryId) === Number(id))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   profile.innerHTML = `
-        <div class="profile-row"><strong>Name</strong><span>${escapeHtml(beneficiary.name)}</span></div>
+        <div class="beneficiary-detail-name"><span>BENEFICIARY</span><h3>${escapeHtml(beneficiary.name)}</h3><p>${escapeHtml(beneficiary.type)}</p></div>
+        <div class="beneficiary-detail-grid">
         <div class="profile-row"><strong>Type</strong><span>${escapeHtml(beneficiary.type)}</span></div>
         <div class="profile-row"><strong>Contact</strong><span>${escapeHtml(beneficiary.contact || "—")}</span></div>
         <div class="profile-row"><strong>Location</strong><span>${escapeHtml(beneficiary.location || "—")}</span></div>
         <div class="profile-row"><strong>Notes</strong><span>${escapeHtml(beneficiary.notes || "—")}</span></div>
-        ${planned.length ? `<h3 class="history-heading">Planned assistance</h3><ul class="history-list">${planned.map((item) => `<li><strong>${escapeHtml(item.itemAmount)}</strong><span>${escapeHtml(item.quantity || "")}</span><small>Pending delivery · ${formatDate(item.date)}</small></li>`).join("")}</ul>` : ""}
+        </div>
+        <h3 class="history-heading">Distribution Records</h3>
+        ${distributions.length ? `<ul class="history-list">${distributions.map((item) => `<li><strong>${escapeHtml(item.itemAmount || "—")}</strong><span>${escapeHtml(item.quantity || "—")}</span><small>${formatDate(item.date)} · ${escapeHtml(item.status || "—")} · ${escapeHtml(getProjects().find((project) => Number(project.id) === Number(item.projectId))?.name || "—")}</small></li>`).join("")}</ul>` : '<p class="muted-text">No distributions recorded yet.</p>'}
         <h3 class="history-heading">Assistance History</h3>
         ${history.length ? `<ul class="history-list">${history.map((item) => `<li><strong>${escapeHtml(item.description)}</strong><span>${escapeHtml(item.value || "—")}</span><small>${formatDate(item.date)} ${escapeHtml(item.status || "")}</small>${item.distributionId != null || getUserRole() === "staff" ? "" : `<div class="action-group"><button class="btn btn-outline btn-xs" type="button" data-assistance-edit="${item.historyIndex}" data-beneficiary-id="${escapeHtml(id)}">Edit</button><button class="btn btn-danger btn-xs" type="button" data-assistance-delete="${item.historyIndex}" data-beneficiary-id="${escapeHtml(id)}">Delete</button></div>`}</li>`).join("")}</ul>` : '<p class="muted-text">No assistance recorded yet.</p>'}
     `;
@@ -5357,6 +5429,7 @@ function handleBeneficiarySubmit(event) {
   }
   logActivity(`${existing ? "Updated" : "Added"} beneficiary ${name}`);
   resetBeneficiaryForm();
+  document.getElementById("beneficiaryFormOverlay")?.classList.remove("active");
   renderBeneficiaryTable();
   renderAdminOverview();
 }
@@ -5365,8 +5438,6 @@ function resetBeneficiaryForm() {
   document.getElementById("beneficiaryForm")?.reset();
   editingBeneficiaryId = null;
   setText("beneficiaryFormTitle", "Add Beneficiary");
-  const cancelButton = document.getElementById("cancelBeneficiaryEdit");
-  if (cancelButton) cancelButton.style.display = "none";
 }
 
 function editBeneficiary(id) {
@@ -5380,9 +5451,8 @@ function editBeneficiary(id) {
   document.getElementById("beneficiaryLocation").value = beneficiary.location || "";
   document.getElementById("beneficiaryNotes").value = beneficiary.notes || "";
   setText("beneficiaryFormTitle", "Edit Beneficiary");
-  const cancelButton = document.getElementById("cancelBeneficiaryEdit");
-  if (cancelButton) cancelButton.style.display = "inline-flex";
-  document.getElementById("beneficiaryForm").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("beneficiaryFormOverlay").classList.add("active");
+  document.getElementById("beneficiaryName").focus();
 }
 
 function deleteBeneficiary(id) {
@@ -5511,10 +5581,10 @@ function renderProjectTable() {
         const linked = projectDonations.length || distributionCount ||
           expenses.some((item) => Number(item.projectId) === project.id) || project.donationIds?.length;
         return `<tr>
-            <td><strong>${escapeHtml(project.name)}</strong><div class="muted-text">${escapeHtml(project.description || "")}</div></td>
-            <td>${peso(project.budget)}</td><td>${peso(donated)}</td><td><strong>${peso(verifiedExpenses)} verified</strong><span class="muted-text">${peso(pendingExpenses)} pending</span></td><td>${beneficiaries}</td><td>${distributionCount}</td>
-            <td><span class="badge ${project.status === "Active" ? "badge-success" : "badge-pending"}">${escapeHtml(project.status)}</span></td>
-            <td>${getUserRole() === "staff" ? "View only" : `<div class="action-group"><button class="btn btn-outline btn-xs" data-project-toggle="${escapeHtml(project.id)}">${project.status === "Active" ? "Pause" : "Activate"}</button><button class="btn btn-outline btn-xs" data-project-edit="${escapeHtml(project.id)}">Edit</button><button class="btn btn-outline btn-xs" data-project-archive="${escapeHtml(project.id)}" ${project.status === "Archived" ? "disabled" : ""}>${linked || project.status === "Archived" ? "Archive" : "Delete"}</button></div>`}</td>
+            <td data-label="Project"><strong>${escapeHtml(project.name)}</strong><div class="muted-text">${escapeHtml(project.description || "")}</div></td>
+            <td data-label="Budget">${peso(project.budget)}</td><td data-label="Linked cash donations">${peso(donated)}</td><td data-label="Expenses"><strong>${peso(verifiedExpenses)} verified</strong><span class="muted-text">${peso(pendingExpenses)} pending</span></td><td data-label="Beneficiaries served">${beneficiaries}</td><td data-label="Distribution records">${distributionCount}</td>
+            <td data-label="Status"><span class="badge ${project.status === "Active" ? "badge-success" : "badge-pending"}">${escapeHtml(project.status)}</span></td>
+            <td data-label="Actions">${getUserRole() === "staff" ? "View only" : `<div class="action-group"><button class="btn btn-outline btn-xs" data-project-toggle="${escapeHtml(project.id)}">${project.status === "Active" ? "Pause" : "Activate"}</button><button class="btn btn-outline btn-xs" data-project-edit="${escapeHtml(project.id)}">Edit</button><button class="btn btn-outline btn-xs" data-project-archive="${escapeHtml(project.id)}" ${project.status === "Archived" ? "disabled" : ""}>${linked || project.status === "Archived" ? "Archive" : "Delete"}</button></div>`}</td>
         </tr>`;
       })
       .join("") ||
@@ -5644,6 +5714,33 @@ function populateDistributionOptions() {
         )
         .join("");
   }
+  const itemSelect = document.getElementById("distributionDonatedItem");
+  if (itemSelect) {
+    const selected = itemSelect.value;
+    const items = calculateDonationBalances(getDonations(), getDistributions()).items.filter((item) => item.received > 0);
+    itemSelect.innerHTML = '<option value="">Select a verified donated item</option>' + items.map((item) =>
+      `<option value="${escapeHtml(item.key)}">${escapeHtml(item.name)} (${escapeHtml(item.unit)}) — ${escapeHtml(String(item.available))} available</option>`).join("");
+    itemSelect.value = selected;
+  }
+}
+
+function updateDistributionKind() {
+  const kind = document.getElementById("distributionKind")?.value;
+  const cash = kind === "cash";
+  const item = kind === "in-kind";
+  const cashGroup = document.getElementById("distributionCashGroup");
+  const itemGroup = document.getElementById("distributionItemGroup");
+  if (!cashGroup || !itemGroup) return;
+  cashGroup.hidden = !cash;
+  itemGroup.hidden = !item;
+  document.getElementById("distributionCashAmount").required = cash;
+  document.getElementById("distributionDonatedItem").required = item;
+  document.getElementById("distributionItemCount").required = item;
+  const balances = calculateDonationBalances(getDonations(), getDistributions());
+  const selected = item && balances.items.find((entry) => entry.key === document.getElementById("distributionDonatedItem")?.value);
+  setText("distributionBalanceHint", item
+    ? (selected ? `${selected.name}: ${selected.available} ${selected.unit} available. ${selected.name.includes(",") ? "This is one combined record; individual items cannot be deducted separately until the donation is corrected." : "Only completed or distributed support is deducted."}` : "Choose the specific donated item. Record each different item in a separate distribution.")
+    : (balances.cashNeedsReview ? "Older distributions need review before cash balances can be confirmed." : `Available cash: ${peso(balances.cashAvailable)}. Planned support is not deducted.`));
 }
 
 function renderDistributionTable() {
@@ -5662,7 +5759,7 @@ function renderDistributionTable() {
         return `<tr>
             <td><strong>DST-${escapeHtml(String(item.id).padStart(4, "0"))}</strong></td><td>${escapeHtml(project?.name || "Unknown project")}</td>
             <td>${escapeHtml(beneficiary?.name || item.beneficiaryName || "Unknown beneficiary")}</td>
-            <td>${escapeHtml(item.itemAmount)}</td><td>${escapeHtml(item.quantity || "—")}</td><td>${formatDate(item.date)}</td>
+            <td>${escapeHtml(item.kind === "in-kind" && item.itemName ? item.itemName : item.itemAmount)}</td><td>${escapeHtml(item.kind === "in-kind" && Number(item.itemQuantity) > 0 ? `${item.itemQuantity} ${item.itemUnit}` : item.quantity || "—")}</td><td>${formatDate(item.date)}</td>
             <td>${item.confirmed ? "Confirmed" : "Not confirmed"}</td>
             <td>${getUserRole() === "staff" ? `<span class="badge badge-${escapeHtml(String(item.status).toLowerCase())}">${escapeHtml(item.status)}</span>` : `<div class="action-group"><select class="form-control distribution-status" data-distribution-status="${escapeHtml(item.id)}">${DISTRIBUTION_STATUSES.map((status) => `<option ${status === item.status ? "selected" : ""}>${status}</option>`).join("")}</select><button class="btn btn-outline btn-xs" type="button" data-distribution-edit="${escapeHtml(item.id)}">Edit</button><button class="btn btn-danger btn-xs" type="button" data-distribution-delete="${escapeHtml(item.id)}">Delete</button></div>`}</td>
         </tr>`;
@@ -5688,6 +5785,8 @@ function renderDistributionTable() {
       );
       renderDistributionTable();
       renderAdminOverview();
+      populateDistributionOptions();
+      updateDistributionKind();
     }),
   );
   tbody.querySelectorAll("[data-distribution-edit]").forEach((button) =>
@@ -5696,13 +5795,42 @@ function renderDistributionTable() {
       const records = getDistributions();
       const item = records.find((record) => record.id === Number(button.dataset.distributionEdit));
       if (!item) return;
-      const updated = promptRecordUpdate(item, [
+      let classified = { ...item };
+      if (!["cash", "in-kind"].includes(item.kind)) {
+        const choice = window.prompt("Classify this older record: enter cash or in-kind.", "");
+        if (choice === null) return;
+        const kind = choice.trim().toLowerCase();
+        if (kind === "cash") {
+          const value = window.prompt("Enter the cash amount in PHP (do not guess; check the original record).", "");
+          if (value === null) return;
+          const amount = Number(value);
+          if (!Number.isFinite(amount) || amount <= 0) { window.alert("Enter a valid cash amount."); return; }
+          classified = { ...classified, kind, cashAmount: amount };
+        } else if (kind === "in-kind") {
+          const options = calculateDonationBalances(getDonations(), records).items.filter((entry) => entry.received > 0);
+          if (!options.length) { window.alert("Add or verify the matching donated item before classifying this record."); return; }
+          const choiceText = options.map((entry, index) => `${index + 1}. ${entry.name} (${entry.unit})`).join("\n");
+          const selected = window.prompt(`Select the matching donated item by number:\n${choiceText}`, "");
+          if (selected === null) return;
+          const target = options[Number(selected) - 1];
+          if (!target) { window.alert("Choose a valid item number."); return; }
+          const value = window.prompt(`Enter the quantity in ${target.unit} (check the original record).`, "");
+          if (value === null) return;
+          const amount = Number(value);
+          if (!Number.isFinite(amount) || amount <= 0) { window.alert("Enter a valid item quantity."); return; }
+          classified = { ...classified, kind, itemName: target.name, itemUnit: target.unit, itemQuantity: amount };
+        } else { window.alert("Enter cash or in-kind."); return; }
+      }
+      const updated = promptRecordUpdate(classified, [
         { key: "category", label: "Category", required: true },
         { key: "itemAmount", label: "Items / assistance provided", required: true },
         { key: "quantity", label: "Quantity" },
+        ...(classified.kind === "cash" ? [{ key: "cashAmount", label: "Cash amount (PHP)", type: "number", required: true }] : []),
+        ...(classified.kind === "in-kind" ? [{ key: "itemQuantity", label: `Donated ${classified.itemName} quantity (${classified.itemUnit})`, type: "number", required: true }] : []),
         { key: "date", label: "Date (YYYY-MM-DD)", type: "date", required: true },
       ]);
       if (!updated) return;
+      if ((classified.kind === "cash" && (!Number.isFinite(updated.cashAmount) || updated.cashAmount <= 0 || Math.abs(updated.cashAmount * 100 - Math.round(updated.cashAmount * 100)) > 0.000001)) || (classified.kind === "in-kind" && (!Number.isFinite(updated.itemQuantity) || updated.itemQuantity <= 0 || Math.abs(updated.itemQuantity * 1000 - Math.round(updated.itemQuantity * 1000)) > 0.000001))) { window.alert("Enter a positive cash amount with up to 2 decimal places or item quantity with up to 3 decimal places."); return; }
       const projectId = promptRelatedRecordId("Project ID", item.projectId, selectableProjects(item.projectId), true);
       if (projectId === undefined) return;
       const beneficiaryId = promptRelatedRecordId(
@@ -5737,6 +5865,8 @@ function renderDistributionTable() {
       renderBeneficiaryTable();
       renderProjectTable();
       renderAdminOverview();
+      populateDistributionOptions();
+      updateDistributionKind();
     }),
   );
   tbody.querySelectorAll("[data-distribution-delete]").forEach((button) =>
@@ -5767,6 +5897,8 @@ function renderDistributionTable() {
       renderBeneficiaryTable();
       renderProjectTable();
       renderAdminOverview();
+      populateDistributionOptions();
+      updateDistributionKind();
     }),
   );
   setText("distributionRecordCount", distributions.length);
@@ -5775,25 +5907,56 @@ function renderDistributionTable() {
 async function handleDistributionSubmit(event) {
   event.preventDefault();
   if (getUserRole() === "staff") return;
+  const errorBox = document.getElementById("distributionFormError");
+  const showError = (message) => {
+    if (errorBox) {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+    } else window.alert(message);
+  };
+  if (errorBox) errorBox.hidden = true;
   const projectId = Number(document.getElementById("distributionProject").value);
   const beneficiaryId = Number(document.getElementById("distributionBeneficiary").value);
-  const project = getProjects().find((item) => item.id === projectId);
-  const beneficiary = getBeneficiaries().find((item) => item.id === beneficiaryId);
-  if (!project || project.status === "Archived" || !beneficiary) return;
+  const project = getProjects().find((item) => Number(item.id) === projectId);
+  const beneficiary = getBeneficiaries().find((item) => Number(item.id) === beneficiaryId);
+  if (!project || project.status === "Archived" || !beneficiary) {
+    showError("Select an available project and beneficiary before saving. Refresh the page if either record is no longer available.");
+    return;
+  }
   const list = getDistributions();
+  const kind = document.getElementById("distributionKind").value;
+  const cashAmount = Number(document.getElementById("distributionCashAmount").value);
+  const itemCount = Number(document.getElementById("distributionItemCount").value);
+  const selectedItem = calculateDonationBalances(getDonations(), list).items.find((item) => item.key === document.getElementById("distributionDonatedItem").value);
+  if ((kind === "cash" && (!Number.isFinite(cashAmount) || cashAmount <= 0 || Math.abs(cashAmount * 100 - Math.round(cashAmount * 100)) > 0.000001)) ||
+      (kind === "in-kind" && (!selectedItem || !Number.isFinite(itemCount) || itemCount <= 0 || Math.abs(itemCount * 1000 - Math.round(itemCount * 1000)) > 0.000001)) ||
+      !["cash", "in-kind"].includes(kind)) {
+    showError("Choose a support type and enter a valid cash amount or donated-item quantity.");
+    return;
+  }
   const record = {
     id: nextId(list),
     projectId,
     beneficiaryId,
     beneficiaryName: beneficiary.name,
+    ...(document.getElementById("distributionRequest")?.value ? { assistanceRequestId: Number(document.getElementById("distributionRequest").value) } : {}),
     category: document.getElementById("distributionCategory").value,
     itemAmount: document.getElementById("distributionItemAmount").value.trim(),
     quantity: document.getElementById("distributionQuantity").value.trim(),
     date: document.getElementById("distributionDate").value,
     confirmed: document.getElementById("distributionConfirmed").checked,
     status: document.getElementById("distributionStatus").value,
+    kind,
+    ...(kind === "cash" ? { cashAmount } : { itemName: selectedItem.name, itemUnit: selectedItem.unit, itemQuantity: itemCount }),
   };
-  if (!record.itemAmount) return;
+  if (!record.itemAmount) {
+    showError("Enter the item or amount details before saving.");
+    return;
+  }
+  if (record.assistanceRequestId && (record.status !== "Planned" || !remoteAssistanceRequests?.some((request) => request.id === record.assistanceRequestId && request.status === "Approved"))) {
+    showError("For an assistance pickup, select a currently approved request and save the distribution as Planned.");
+    return;
+  }
   const submit = event.currentTarget.querySelector('button[type="submit"]');
   if (submit.disabled) return;
   submit.disabled = true;
@@ -5801,7 +5964,7 @@ async function handleDistributionSubmit(event) {
   try {
     await saveDistributionRecords(list);
   } catch (error) {
-    window.alert(error.message);
+    showError(`Could not save the distribution: ${error.message}`);
     return;
   } finally {
     submit.disabled = false;
@@ -5810,6 +5973,8 @@ async function handleDistributionSubmit(event) {
     `Recorded distribution DST-${String(record.id).padStart(4, "0")} to ${beneficiary.name}`,
   );
   document.getElementById("distributionForm").reset();
+  populateDistributionOptions();
+  updateDistributionKind();
   document.getElementById("distributionDate").value = new Date().toISOString().slice(0, 10);
   renderDistributionTable();
   renderProjectTable();
@@ -5916,7 +6081,7 @@ function renderExpenseTable() {
       const receipt =
         [
           getUserRole() === "admin" && expense.proof?.path
-            ? `<button class="btn btn-outline btn-xs" type="button" data-expense-receipt="${escapeHtml(expense.proof.path)}">View receipt</button>`
+            ? `<button class="btn btn-outline btn-xs" type="button" data-expense-receipt="${escapeHtml(expense.proof.path)}">View receipt</button>${expense.proof.name ? `<br><small>${escapeHtml(expense.proof.name)}</small>` : ""}`
             : "",
           escapeHtml(expense.reference || ""),
         ]
@@ -6678,11 +6843,54 @@ function downloadReport() {
 }
 
 /* ---------- USER & ACCOUNT MANAGEMENT ---------- */
-function renderAccounts() {
+let accountsPage = 1;
+async function renderAccounts() {
   const tbody = document.getElementById("accountTableBody");
   if (!tbody) return;
-  tbody.innerHTML =
-    '<tr><td class="empty-table">Your administrator account is managed securely in Supabase Authentication. Passwords are never stored by this browser app.</td></tr>';
+  const status = document.getElementById("accountListStatus");
+  if (!supabaseClient || getUserRole() !== "admin") { status.textContent = "Only an administrator can view accounts."; return; }
+  status.textContent = "Loading accounts…";
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("manage-users", { body: { action: "list", page: accountsPage } });
+    if (error || data?.error) throw new Error(data?.error || "User management is unavailable. Check the secure setup.");
+    tbody.replaceChildren();
+    for (const user of data.users) {
+      const row = document.createElement("tr");
+      for (const value of [user.name || "—", user.email || "—", user.phone || "—", user.role, user.active ? "Active" : "Inactive", user.email_confirmed ? "Confirmed" : "Not confirmed"]) {
+        const cell = document.createElement("td"); cell.textContent = value; row.append(cell);
+      }
+      const cell = document.createElement("td");
+      if (user.role === "donor") {
+        for (const action of ["Edit", ...(!user.email_confirmed ? ["Resend confirmation"] : []), "Delete"]) {
+          const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-outline btn-xs"; button.textContent = action;
+          button.addEventListener("click", () => manageDonorAccount(user, action)); cell.append(button, document.createTextNode(" "));
+        }
+      } else cell.textContent = "Managed separately";
+      row.append(cell); tbody.append(row);
+    }
+    status.textContent = data.users.length ? `${data.users.length} account(s) on this page.` : "No accounts on this page.";
+    document.getElementById("accountPage").textContent = `Page ${accountsPage}`;
+    document.getElementById("accountPrevious").disabled = accountsPage === 1;
+    document.getElementById("accountNext").disabled = !data.hasMore;
+  } catch (error) { status.textContent = error.message || "Unable to load accounts."; }
+}
+
+async function manageDonorAccount(user, action) {
+  const status = document.getElementById("accountListStatus");
+  let body = { id: user.id, action: action === "Resend confirmation" ? "resend" : action.toLowerCase() };
+  if (action === "Delete") {
+    if (!window.confirm(`Delete the account for ${user.email}? Linked records may prevent deletion. Existing access tokens can remain valid until they expire.`)) return;
+  } else if (action === "Edit") {
+    const name = window.prompt("Full name:", user.name || ""); if (name === null) return;
+    const phone = window.prompt("Contact number:", user.phone || ""); if (phone === null) return;
+    const email = window.prompt("Email address:", user.email || ""); if (email === null) return;
+    if (email.trim().toLowerCase() !== user.email.toLowerCase() && !window.confirm("Changing the email updates the login address directly. Confirm you have checked the new address with the user.")) return;
+    body = { ...body, name, phone, email };
+  }
+  status.textContent = "Saving…";
+  const { data, error } = await supabaseClient.functions.invoke("manage-users", { body });
+  if (error || data?.error) { status.textContent = data?.error || "Could not update the account."; return; }
+  await renderAccounts(); status.textContent = action === "Delete" ? "Account deleted." : action === "Resend confirmation" ? "Confirmation email requested. Ask the user to check their inbox." : "Account updated.";
 }
 
 async function createAdminAccount(event) {
@@ -6709,6 +6917,21 @@ async function createAdminAccount(event) {
   } finally {
     button.disabled = false;
   }
+}
+
+async function createDonorAccount(event) {
+  event.preventDefault();
+  const form = event.currentTarget, status = document.getElementById("createDonorAccountStatus"), button = form.querySelector('button[type="submit"]');
+  if (!supabaseClient || !supabaseUser || getUserRole() !== "admin") { status.textContent = "Only an administrator can create a public account."; return; }
+  if (!form.reportValidity()) return;
+  button.disabled = true; status.textContent = "Creating account…";
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("manage-users", { body: { action: "create", name: document.getElementById("newDonorName").value.trim(), phone: document.getElementById("newDonorPhone").value.trim(), email: document.getElementById("newDonorEmail").value.trim(), password: document.getElementById("newDonorPassword").value, consent: document.getElementById("newDonorConsent").checked } });
+    if (error || data?.error) throw new Error(await getPublicSubmissionError(error, data?.error || "Unable to create the account. Check the details and try again."));
+    form.reset(); await renderAccounts();
+    status.textContent = data.confirmation_sent ? "Account created. Ask the user to check their email and confirm it before signing in." : "Account created, but the confirmation email could not be sent. Check the email service setup before the user signs in.";
+  } catch (error) { status.textContent = error.message || "Unable to create the account."; }
+  finally { document.getElementById("newDonorPassword").value = ""; button.disabled = false; }
 }
 
 async function importLegacyBrowserData() {
@@ -6769,38 +6992,6 @@ function renderActivityLog() {
 }
 
 /* ---------- LOGIN ---------- */
-function passkeyError(error) {
-  if (error.code === "passkey_disabled") return "Passkeys are not enabled for this site yet.";
-  if (error.name === "SecurityError") return "Open the KBK site on the domain where this passkey was registered, or sign in with your password.";
-  if (error.name === "NotAllowedError") return "The device prompt was cancelled or timed out.";
-  return error.message || "The device could not complete the passkey request.";
-}
-
-function checkPasskeySupport(method) {
-  if (!window.isSecureContext || !window.PublicKeyCredential)
-    throw new Error("Passkeys need a supported browser on HTTPS. You can still use your password.");
-  if (typeof supabaseClient?.auth?.[method] !== "function")
-    throw new Error("Passkeys are unavailable on this site. You can still use your password.");
-}
-
-async function registerAdminPasskey(event) {
-  const button = event.currentTarget;
-  const status = document.getElementById("passkeyStatus");
-  if (button.disabled || !supabaseUser || getUserRole() !== "admin") return;
-  button.disabled = true;
-  try {
-    checkPasskeySupport("registerPasskey");
-    status.textContent = "Follow the prompt on your device.";
-    const { error } = await supabaseClient.auth.registerPasskey();
-    if (error) throw error;
-    status.textContent = "Passkey added. Choose Sign in with a passkey on your next visit.";
-  } catch (error) {
-    status.textContent = passkeyError(error);
-  } finally {
-    button.disabled = false;
-  }
-}
-
 async function handleLogin(e) {
   e.preventDefault();
   const usernameInput = document.getElementById("username");
@@ -6817,19 +7008,13 @@ async function handleLogin(e) {
   }
 
   const submit = document.getElementById("loginSubmit");
-  const passkey = document.getElementById("passkeyLogin");
-  const usePasskey = e.currentTarget === passkey;
   if (submit.disabled) return;
-  passkey.disabled = true;
   const originalSubmitText = submit.innerHTML;
   submit.disabled = true;
   submit.setAttribute("aria-busy", "true");
   submit.textContent = "Signing in…";
   try {
-    if (usePasskey) checkPasskeySupport("signInWithPasskey");
-    const { data, error } = usePasskey
-      ? await supabaseClient.auth.signInWithPasskey()
-      : await supabaseClient.auth.signInWithPassword({ email, password: pass });
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
     if (error) throw error;
     const { data: profile, error: profileError } = await supabaseClient
       .from("kbk_profiles")
@@ -6849,12 +7034,11 @@ async function handleLogin(e) {
   } catch (error) {
     console.error("KBK sign-in failed.", error);
     passwordInput.value = "";
-    errorMessage.textContent = usePasskey ? passkeyError(error) : error.message;
+    errorMessage.textContent = error.message;
     errorMessage.style.display = "block";
-    if (!usePasskey) passwordInput.focus();
+    passwordInput.focus();
   } finally {
     submit.disabled = false;
-    passkey.disabled = false;
     submit.removeAttribute("aria-busy");
     submit.innerHTML = originalSubmitText;
   }
@@ -6886,9 +7070,7 @@ function initializeLoginPage() {
   const form = document.getElementById("loginForm");
   const errorMessage = document.getElementById("loginError");
   document.getElementById("loginSubmit").disabled = false;
-  document.getElementById("passkeyLogin").disabled = false;
   form?.addEventListener("submit", handleLogin);
-  document.getElementById("passkeyLogin")?.addEventListener("click", handleLogin);
   document.getElementById("togglePassword")?.addEventListener("click", toggleLoginPassword);
   form?.querySelectorAll("input").forEach((input) =>
     input.addEventListener("input", () => {
@@ -7110,14 +7292,47 @@ document.addEventListener("DOMContentLoaded", async () => {
       card.addEventListener("click", () => selectCategory(card.dataset.category));
     });
   }
-  initializeIdScan();
   document.getElementById("publicAssistanceForm")?.addEventListener("submit", handlePublicAssistanceSubmit);
+  const requestType = document.getElementById("requestType");
+  if (document.getElementById("publicAssistanceForm") && !document.getElementById("categoryAssistancePanel")) {
+    requestType?.addEventListener("change", () => updateStandaloneAssistanceItems(requestType.value));
+    updateStandaloneAssistanceItems(requestType?.value || "");
+  }
+  document.getElementById("feedbackSubject")?.addEventListener("change", (event) => {
+    const other = document.getElementById("feedbackOtherSubject");
+    const group = document.getElementById("feedbackOtherSubjectGroup");
+    const show = event.currentTarget.value === "__other__";
+    if (group) group.hidden = !show;
+    if (other) { other.required = show; other.setCustomValidity(""); if (!show) other.value = ""; }
+  });
+  document.querySelectorAll("#publicAssistanceForm input, #publicAssistanceForm textarea, #publicFeedbackForm input, #publicFeedbackForm textarea").forEach((field) => field.addEventListener("input", () => field.setCustomValidity("")));
+  document.getElementById("requestItemChoice")?.addEventListener("change", (event) => {
+    const other = document.getElementById("requestSpecificItem");
+    const group = document.getElementById("requestOtherItemGroup");
+    const show = event.currentTarget.value === "__other__";
+    if (group) group.hidden = !show;
+    if (other) { other.required = show; if (!show) other.value = ""; }
+  });
   initializeDashboardClocks();
   initializeHomeClock();
   if (page === "dashboard") initializeSidebarScrollPersistence();
   if (page === "public")
     initializeSidebarScrollPersistence(".public-sidebar", PUBLIC_SIDEBAR_SCROLL_KEY);
   await initializeSupabaseForPage(page);
+  if (page === "dashboard" && supabaseUser && document.getElementById("onlineDonationsBody")) {
+    try {
+      await loadScript("../javascript/online-donation-review.js");
+      initializeOnlineDonationReview();
+    } catch (error) { console.error("Online donation review unavailable.", error); }
+  }
+  if (page === "public" && window.supabase?.createClient && window.KBK_SUPABASE_CONFIG?.url) {
+    try {
+      await loadScript("../javascript/public-donor-session.js");
+      initializePublicDonorSession();
+    } catch (error) {
+      console.error("Donor sign-in display unavailable.", error);
+    }
+  }
   if (
     (page === "public" || (page === "dashboard" && supabaseUser)) &&
     !supabaseInitializationError
@@ -7164,7 +7379,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     if (!requireAuth()) return;
-    document.getElementById("registerPasskey")?.addEventListener("click", registerAdminPasskey);
     const role = getUserRole();
     const section = document.body.dataset.section || "Dashboard";
     const pageHeadingIcons = {
@@ -7231,11 +7445,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       e.preventDefault();
       logout();
     });
-    document.querySelector(".admin-context-logout")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      logout();
-    });
     document.getElementById("donorForm")?.addEventListener("submit", handleDonorSubmit);
+    const donorProfileOverlay = document.getElementById("donorProfileOverlay");
+    const closeDonorProfile = () => donorProfileOverlay?.classList.remove("active");
+    document.getElementById("donorProfileClose")?.addEventListener("click", closeDonorProfile);
+    donorProfileOverlay?.addEventListener("click", (event) => { if (event.target === donorProfileOverlay) closeDonorProfile(); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && donorProfileOverlay?.classList.contains("active")) closeDonorProfile(); });
     document.getElementById("donorSearch")?.addEventListener("input", renderDonorTable);
     document.getElementById("donorStatusFilter")?.addEventListener("change", renderDonorTable);
     document.getElementById("resetDonorForm")?.addEventListener("click", resetDonorForm);
@@ -7244,9 +7459,29 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("donorFullName")?.focus();
     });
     document.getElementById("beneficiaryForm")?.addEventListener("submit", handleBeneficiarySubmit);
+    const beneficiaryFormOverlay = document.getElementById("beneficiaryFormOverlay");
+    const beneficiaryProfileOverlay = document.getElementById("beneficiaryProfileOverlay");
+    const closeBeneficiaryForm = () => { beneficiaryFormOverlay?.classList.remove("active"); resetBeneficiaryForm(); };
+    const closeBeneficiaryProfile = () => beneficiaryProfileOverlay?.classList.remove("active");
+    const addBeneficiary = document.getElementById("addBeneficiary");
+    if (addBeneficiary && getUserRole() === "staff") addBeneficiary.hidden = true;
+    addBeneficiary?.addEventListener("click", () => {
+      resetBeneficiaryForm();
+      beneficiaryFormOverlay?.classList.add("active");
+      document.getElementById("beneficiaryName")?.focus();
+    });
+    document.getElementById("beneficiaryFormClose")?.addEventListener("click", closeBeneficiaryForm);
+    document.getElementById("beneficiaryProfileClose")?.addEventListener("click", closeBeneficiaryProfile);
+    beneficiaryFormOverlay?.addEventListener("click", (event) => { if (event.target === beneficiaryFormOverlay) closeBeneficiaryForm(); });
+    beneficiaryProfileOverlay?.addEventListener("click", (event) => { if (event.target === beneficiaryProfileOverlay) closeBeneficiaryProfile(); });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (beneficiaryFormOverlay?.classList.contains("active")) closeBeneficiaryForm();
+      else if (beneficiaryProfileOverlay?.classList.contains("active")) closeBeneficiaryProfile();
+    });
     document
       .getElementById("cancelBeneficiaryEdit")
-      ?.addEventListener("click", resetBeneficiaryForm);
+      ?.addEventListener("click", closeBeneficiaryForm);
     document.getElementById("beneficiarySearch")?.addEventListener("input", renderBeneficiaryTable);
     document.getElementById("assistanceForm")?.addEventListener("submit", handleAssistanceSubmit);
     document
@@ -7261,6 +7496,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     document
       .getElementById("distributionForm")
       ?.addEventListener("submit", handleDistributionSubmit);
+    document.getElementById("distributionKind")?.addEventListener("change", updateDistributionKind);
+    document.getElementById("distributionDonatedItem")?.addEventListener("change", updateDistributionKind);
     document.getElementById("expenseForm")?.addEventListener("submit", handleExpenseSubmit);
     document
       .getElementById("expenseProject")
@@ -7305,6 +7542,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (assistanceRequestStatus)
           assistanceRequestStatus.textContent =
             "Request details are restricted to active administrators.";
+      }
+    }
+    const distributionRequest = document.getElementById("distributionRequest");
+    if (distributionRequest && role === "admin") {
+      try {
+        await loadAdminAssistanceRequests();
+        for (const request of remoteAssistanceRequests.filter((entry) => entry.status === "Approved")) {
+          const option = document.createElement("option");
+          option.value = String(request.id);
+          option.textContent = `#${request.id} — ${request.name} — ${request.type} — ${request.quantity || "quantity not specified"}`;
+          distributionRequest.appendChild(option);
+        }
+      } catch (error) {
+        distributionRequest.disabled = true;
+        distributionRequest.options[0].textContent = "Requests unavailable — refresh to retry";
       }
     }
     if (document.getElementById("publicFeedbackTableBody")) {
@@ -7372,17 +7624,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   document.getElementById("createAdminAccountForm")?.addEventListener("submit", createAdminAccount);
+  document.getElementById("createDonorAccountForm")?.addEventListener("submit", createDonorAccount);
+  document.getElementById("accountPrevious")?.addEventListener("click", () => { if (accountsPage > 1) { accountsPage--; void renderAccounts(); } });
+  document.getElementById("accountNext")?.addEventListener("click", () => { accountsPage++; void renderAccounts(); });
   document.getElementById("donationForm")?.addEventListener("submit", handleFormSubmit);
   document
     .getElementById("migrateLegacyReceiptsBtn")
     ?.addEventListener("click", migrateLegacyDonationReceipts);
-  document.getElementById("donorSelection")?.addEventListener("change", updateDonationDonorFields);
-  document.getElementById("donorSelection")?.addEventListener("change", (event) => {
-    const search = document.getElementById("donationDonorSearch");
-    if (!event.target.value || !search?.value) return;
-    search.value = "";
-    populateDonationDonorOptions(event.target.value);
-  });
+  document.getElementById("donorSelection")?.addEventListener("change", handleDonationDonorSelection);
   document.getElementById("donationDonorSearch")?.addEventListener("input", (event) => {
     populateDonationDonorOptions(
       document.getElementById("donorSelection").value,

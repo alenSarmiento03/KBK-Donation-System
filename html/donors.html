@@ -10,6 +10,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>KBK Community Donation Tracking System — Donors</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="dashboard" data-section="Donor Management">
     <button
@@ -245,16 +246,6 @@
                 ><button type="button" class="btn btn-outline" id="resetDonorForm">Cancel</button>
               </div>
             </form>
-            <aside class="profile-panel">
-              <h2>Donor Profile</h2>
-              <p class="donor-panel-hint">
-                View profile shows details and donation history here. Edit details loads the donor
-                into the form.
-              </p>
-              <div id="donorProfileCard" class="profile-card">
-                Select a donor below to review their profile and donation history.
-              </div>
-            </aside>
           </div>
           <div class="table-wrapper donor-table-wrapper">
             <table>
@@ -273,6 +264,16 @@
           </div>
         </section>
       </main>
+    </div>
+    <div class="modal-overlay" id="donorProfileOverlay">
+      <aside class="modal profile-panel beneficiary-detail-modal" role="dialog" aria-modal="true" aria-labelledby="donorProfileTitle">
+        <div class="beneficiary-detail-header">
+          <img src="../photo.png/kbk-receipt-logo.png" alt="KBK Community Care logo" class="beneficiary-detail-logo" />
+          <div><span class="beneficiary-detail-kicker">KBK COMMUNITY CARE</span><h2 id="donorProfileTitle">Donor Profile</h2><p>Donor details and contribution history</p></div>
+          <button class="beneficiary-detail-close" id="donorProfileClose" type="button" aria-label="Close donor profile"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div id="donorProfileCard" class="profile-card"></div>
+      </aside>
     </div>
     <script src="../javascript/supabase-config.js"></script>
     <script src="../javascript/script.js"></script>

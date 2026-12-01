@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Donor Account — KBK Community Care</title>
+  <link rel="stylesheet" href="../css/donor-account.css?v=20261130-2" />
+    <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+  </head>
+<body>
+  <main class="account-card">
+    <header class="account-header"><a class="brand" href="index.html"><img src="../photo.png/kbk-receipt-logo.png" alt="" /><span>KBK <small>COMMUNITY CARE</small></span></a><a class="header-return" href="donate.html">← Return to public site</a></header>
+    <div id="authView">
+      <p class="eyebrow">DONOR ACCOUNT</p>
+      <h1 id="formTitle">Welcome back</h1>
+      <p id="formDescription">Sign in to your KBK donor account.</p>
+      <div class="tabs" aria-label="Account options"><button type="button" id="signInTab" aria-pressed="true">Sign in</button><button type="button" id="signUpTab" aria-pressed="false">Create account</button></div>
+      <form id="accountForm" novalidate>
+        <div class="account-fields" id="signupDetails" hidden>
+          <label for="signupName">Full name</label><input id="signupName" autocomplete="name" maxlength="120" placeholder="e.g. Juan Dela Cruz" aria-describedby="signupNameHelp signupNameError" /><small class="hint" id="signupNameHelp">Enter your first and last name so KBK knows who you are.</small><small class="field-error" id="signupNameError" aria-live="polite"></small>
+          <label for="signupPhone">Contact number</label><input id="signupPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="e.g. 0917 123 4567" aria-describedby="signupPhoneHelp signupPhoneError" /><small class="hint" id="signupPhoneHelp">Enter a number where KBK can contact you.</small><small class="field-error" id="signupPhoneError" aria-live="polite"></small>
+        </div>
+        <label for="accountEmail">Email address</label><input id="accountEmail" type="email" autocomplete="email" maxlength="254" placeholder="e.g. juan@example.com" aria-describedby="accountEmailHelp accountEmailError" required /><small class="hint" id="accountEmailHelp">Use an email address you can access for account confirmation and sign-in.</small><small class="field-error" id="accountEmailError" aria-live="polite"></small>
+        <label for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="current-password" aria-describedby="passwordHint accountPasswordError" required /><small class="field-error" id="accountPasswordError" aria-live="polite"></small>
+        <p class="hint" id="passwordHint" hidden>Create a password with at least 8 characters. You will use it to sign in.</p>
+        <button class="primary" id="accountSubmit" type="submit">Sign in</button>
+      </form>
+      <button type="button" class="text-button" id="resetPassword">Forgot password?</button>
+    </div>
+    <div id="signedInView" hidden>
+      <div class="account-intro"><p class="eyebrow">DONOR ACCOUNT</p><h1>My account</h1><p>Manage your details and stay connected with KBK Community Care.</p></div>
+      <div class="profile-layout">
+        <aside class="account-summary"><div class="summary-icon" aria-hidden="true">♡</div><p class="summary-label">SIGNED IN AS</p><strong id="accountIdentity"></strong><p>Your account details are self-reported and do not verify your identity.</p><a class="summary-link" href="donate.html">Explore ways to give →</a><button class="summary-signout" type="button" id="accountSignOut">Sign out</button></aside>
+        <section class="profile-section" aria-labelledby="detailsTitle"><div class="section-heading"><div><p class="section-kicker">YOUR PROFILE</p><h2 id="detailsTitle">Personal information</h2><p>Keep your contact details up to date.</p></div></div>
+          <form id="profileForm" class="profile-form" novalidate>
+            <div class="profile-field"><label for="profileName">Full name</label><input id="profileName" autocomplete="name" maxlength="120" aria-describedby="profileNameError" required /><small class="field-error" id="profileNameError" aria-live="polite"></small></div>
+            <div class="profile-field"><label for="profilePhone">Contact number</label><input id="profilePhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" aria-describedby="profilePhoneError" required /><small class="field-error" id="profilePhoneError" aria-live="polite"></small></div>
+            <div class="profile-field"><label for="profileAddress">Address / Barangay <span>Optional</span></label><input id="profileAddress" autocomplete="street-address" maxlength="200" /></div>
+            <div class="profile-field"><label for="profileCity">City / Municipality <span>Optional</span></label><input id="profileCity" autocomplete="address-level2" maxlength="100" /></div>
+            <div class="profile-field profile-field-wide"><label for="profileOrganization">Organization / Group <span>Optional</span></label><input id="profileOrganization" autocomplete="organization" maxlength="120" /></div>
+            <div class="profile-actions"><button class="primary" id="profileSubmit" type="submit">Save details</button><p id="profileMessage" class="profile-message" role="status" aria-live="polite"></p></div>
+          </form>
+        </section>
+      </div>
+      <section class="donor-submissions" aria-labelledby="donorSubmissionsTitle">
+        <div class="submissions-heading"><div><p class="section-kicker">YOUR CONTRIBUTIONS</p><h2 id="donorSubmissionsTitle">Donation submissions</h2><p>See the progress of requests you sent to KBK.</p></div><a class="submission-link" href="donation-submit.html">Submit a donation</a></div>
+        <p id="donorSubmissionsMessage" role="status" aria-live="polite">Loading submissions…</p>
+        <ul id="donorSubmissionsList" class="donor-submissions-list"></ul>
+      </section>
+      <section class="donor-submissions" aria-labelledby="accountPickupsTitle">
+        <div class="submissions-heading"><div><p class="section-kicker">YOUR ASSISTANCE</p><h2 id="accountPickupsTitle">Pickup codes</h2><p>Show your pickup QR to KBK when collecting approved support.</p></div><button type="button" class="submission-link" id="refreshAccountPickups">Refresh</button></div>
+        <p id="accountPickupsMessage" role="status" aria-live="polite">Loading pickup codes…</p>
+        <ul id="accountPickupsList" class="donor-submissions-list"></ul>
+      </section>
+    </div>
+    <div id="recoveryView" hidden>
+      <p class="eyebrow">DONOR ACCOUNT</p><h1>Set a new password</h1>
+      <form id="recoveryForm"><label for="newPassword">New password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required /><p class="hint">Use at least 8 characters.</p><button class="primary" type="submit">Update password</button></form>
+    </div>
+    <p id="accountMessage" role="status" aria-live="polite"></p>
+    <a class="back" href="donate.html">← Return to donations</a>
+  </main>
+  <script src="../javascript/supabase-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="../javascript/qrcode-generator.js"></script>
+  <script src="../javascript/pickup-qr.js"></script>
+  <script src="../javascript/donor-account.js"></script>
+</body>
+</html>

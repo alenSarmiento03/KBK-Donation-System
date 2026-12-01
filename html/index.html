@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="See KBK's public donation summary, fund allocations, expenses, and community impact."
+      content="See KBK's public donation summary, fund allocations, distributions, and community impact."
     />
     <link rel="canonical" href="./" />
     <title>KBK Community Donation Tracking System</title>
@@ -14,7 +14,7 @@
     <meta property="og:title" content="KBK Community Donation Tracking System" />
     <meta
       property="og:description"
-      content="See KBK's public donation summary, fund allocations, expenses, and community impact."
+      content="See KBK's public donation summary, fund allocations, distributions, and community impact."
     />
     <script type="application/ld+json">
       {
@@ -34,6 +34,11 @@
       }
     </script>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image:alt" content="Green KBK Community Care logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="public" class="public-dashboard-page">
     <div class="public-dashboard-layout">
@@ -266,8 +271,7 @@
                   Where Your Donations Go
                 </h2>
                 <p class="transparency-intro">
-                  See verified donations, allocations, and expenses. A negative balance means
-                  expenses are higher than recorded allocations.
+                  See verified donations and recorded allocations for each project.
                 </p>
                 <div
                   class="impact-grid"
@@ -297,9 +301,12 @@
                     <div class="stat-sub">Recorded cash allocations</div>
                   </article>
                   <article class="stat-card success">
-                    <div class="stat-label">Verified Expenses</div>
-                    <div class="stat-value" id="publicUsed">₱0.00</div>
-                    <div class="stat-sub">Reviewed expenses only</div>
+                    <div class="stat-label">Cash Distributed</div>
+                    <div class="stat-value" id="publicUsed">—</div>
+                    <div class="stat-sub">Distributed or completed cash support</div>
+                  </article>
+                  <article class="stat-card">
+                    <div class="stat-label">Cash Available</div><div class="stat-value" id="publicAvailableCash">—</div><div class="stat-sub" id="publicBalanceNote">Recorded deliveries are deducted.</div>
                   </article>
                   <article class="stat-card">
                     <div class="stat-label">Active Projects</div>
@@ -321,14 +328,14 @@
                   </div>
                   <div class="transparency-progress">
                     <div class="progress-label">
-                      <label for="publicUsedProgress">Verified expenses</label
+                      <label for="publicUsedProgress">Cash distributed</label
                       ><span id="publicUsedPercent">0%</span>
                     </div>
                     <progress id="publicUsedProgress" max="100" value="0">0%</progress>
                   </div>
                 </div>
                 <p class="public-privacy-note">
-                  Financial summaries include only reviewed, verified expenses. Donor names are
+                  Financial summaries include verified donations and recorded deliveries. Donor names are
                   shown only with explicit permission, and contact details and recipient identities
                   are never displayed. Cash totals exclude in-kind contributions.
                 </p>
@@ -386,7 +393,7 @@
             <div class="home-trust-grid">
               <article><span aria-hidden="true"><i data-lucide="badge-check">✓</i></span><div><h3>Verified records</h3><p>Public totals reflect contributions reviewed by KBK.</p></div></article>
               <article><span aria-hidden="true"><i data-lucide="shield-check">⌑</i></span><div><h3>Privacy protected</h3><p>Personal contact details and recipient identities are never shown publicly.</p></div></article>
-              <article><span aria-hidden="true"><i data-lucide="file-chart-column">▥</i></span><div><h3>Transparent reporting</h3><p>See verified donations, allocations, expenses, and published documents.</p></div></article>
+              <article><span aria-hidden="true"><i data-lucide="file-chart-column">▥</i></span><div><h3>Transparent reporting</h3><p>See verified donations, allocations, distributions, and published documents.</p></div></article>
             </div>
           </section>
         </main>

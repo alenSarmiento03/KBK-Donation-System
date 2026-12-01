@@ -17,6 +17,11 @@
       content="Explore KBK donation categories, current community needs, and how contributions support Alitagtag."
     />
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
+    <meta property="og:image:alt" content="Green KBK Community Care logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://kbkdonationsystem.vercel.app/photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="public" class="page-current-needs">
     <nav class="navbar">
@@ -170,14 +175,6 @@
           <div class="form-group">
             <label for="representativeName">Representative’s full name</label>
             <input id="representativeName" class="form-control" type="text" autocomplete="name" maxlength="120" required />
-            <details>
-              <summary>Scan a name from an ID (optional)</summary>
-              <p>The photo is read on this device. Review the name before sending your request.</p>
-              <label for="representativeIdPhoto">Choose an ID photo (JPEG, PNG or WebP, up to 30 MB)</label>
-              <input id="representativeIdPhoto" type="file" accept="image/jpeg,image/png,image/webp" />
-              <p id="idScanStatus" role="status"></p>
-              <button type="button" class="btn btn-outline" id="applyScannedName" hidden>Use scanned name</button>
-            </details>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -189,17 +186,21 @@
               <input class="form-control" id="requestContact" name="contact" type="text" maxlength="160" autocomplete="on" placeholder="office@example.gov.ph or phone number" required />
             </div>
           </div>
+          <input type="hidden" id="requestType" name="type" />
           <div class="form-row">
             <div class="form-group">
-              <label for="requestType">Type of assistance</label>
-              <select class="form-control" id="requestType" name="type" required>
-                <option value="">Select a type</option><option>Food</option><option>Education</option><option>Medical</option><option>Emergency</option><option>Other</option>
-              </select>
+              <label for="requestItemChoice">Specific item or assistance needed</label>
+              <select class="form-control" id="requestItemChoice" required><option value="">Select an item</option><option value="__other__">Others</option></select>
+              <small>Selections describe your request; availability is confirmed by KBK.</small>
             </div>
             <div class="form-group">
               <label for="requestQuantity">Quantity needed</label>
-              <input class="form-control" id="requestQuantity" name="quantity" type="text" maxlength="120" placeholder="e.g. 20 food packs" />
+              <input class="form-control" id="requestQuantity" name="quantity" type="text" maxlength="120" placeholder="e.g. 20 packs or 10 kg" required />
             </div>
+          </div>
+          <div class="form-group" id="requestOtherItemGroup" hidden>
+            <label for="requestSpecificItem">Please specify the item or assistance</label>
+            <input class="form-control" id="requestSpecificItem" type="text" maxlength="160" placeholder="Enter the specific item or service" />
           </div>
           <div class="form-group">
             <label for="requestDescription">What help do you need?</label>

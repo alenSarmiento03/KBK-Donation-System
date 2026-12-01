@@ -10,6 +10,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>KBK Community Donation Tracking System — Dashboard</title>
     <link rel="stylesheet" href="../css/style.css" />
+      <link rel="icon" type="image/png" href="../photo.png/kbk-receipt-logo.png" />
   </head>
   <body data-page="dashboard" data-section="Dashboard">
     <button
@@ -171,6 +172,12 @@
               ><small>Grouped by item and unit</small></a
             >
           </div>
+          <section class="section-block" aria-labelledby="fundsAndItemsHeading">
+            <div class="page-header compact"><div><h2 id="fundsAndItemsHeading">Funds &amp; donated items</h2><p>Planned distributions are shown separately and are not deducted until delivered.</p></div></div>
+            <div class="settings-summary-grid"><article class="mini-stat"><span>Cash received</span><strong id="balanceCashReceived">—</strong></article><article class="mini-stat"><span>Recorded allocations</span><strong id="balanceCashAllocated">—</strong><small>May overlap with distributions</small></article><article class="mini-stat"><span>Planned cash distributions</span><strong id="balanceCashPlanned">—</strong></article><article class="mini-stat"><span>Cash distributed</span><strong id="balanceCashDistributed">—</strong></article><article class="mini-stat accent"><span>Cash available</span><strong id="balanceCashAvailable">—</strong></article></div>
+            <p id="balanceReviewNotice" role="status"></p>
+            <div class="table-wrapper"><table><thead><tr><th>Donated item</th><th>Received</th><th>Planned</th><th>Distributed</th><th>Available</th></tr></thead><tbody id="donatedItemBalances"></tbody></table></div>
+          </section>
           <div class="dashboard-lower-grid">
             <section
               class="dashboard-panel recent-donations"
